@@ -1,0 +1,5 @@
+idf_component_register(SRCS "paint.c" "illustrations.c" "screens.c" INCLUDE_DIRS "include" REQUIRES app_game)
+set(font_table "${CMAKE_CURRENT_LIST_DIR}/../../build-host/type.inc")
+if(NOT EXISTS "${font_table}")
+    message(FATAL_ERROR "Run python assets_src/prepare_type.py with Pillow before the board build")
+endif()
