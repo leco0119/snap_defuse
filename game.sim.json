@@ -1,0 +1,15 @@
+{
+  "schema": "raylib-lite-game-sim/v1",
+  "preview": "tools/simulator/pair.html",
+  "sources": [
+    "components/snap_link/snap_link.c",
+    "components/app_game/app_game.c",
+    "components/app_game/wires.c",
+    "components/app_game_sync/app_game_sync.c",
+    "components/app_game_runtime/paint.c",
+    "components/app_game_runtime/illustrations.c",
+    "components/app_game_runtime/screens.c",
+    "tools/simulator/pair.c",
+    "tools/simulator/module.c"
+  ]
+}

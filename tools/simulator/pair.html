@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>咔嗒拆弹 · 双机模拟器</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--cream:#f6f2df;--muted:#a2b0bd;--line:#303a45;--orange:#ffa43e;--mint:#46efcf}
+body{margin:0;background:radial-gradient(ellipse at 48% 44%,#1d2936 0,#101721 54%,#090f17 100%);color:#f2f6f8;font:15px/1.45 "Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;min-height:100svh;display:grid;place-items:center}
+main{width:min(1056px,96vw,calc((100svh - 224px)*2.06));min-width:min(760px,96vw);margin:22px auto}
+header,nav,.actions,.controls,.device,.brand{display:flex;align-items:center}
+header{justify-content:space-between;margin:0 4px 20px}
+.brand{gap:12px}
+.logo{position:relative;width:34px;height:27px;transform:skew(-12deg);display:flex;gap:4px;align-items:center}
+.logo:before,.logo:after{content:"";width:8px;height:17px;border:5px solid var(--orange);border-right:none;border-radius:6px 0 0 6px}
+.logo:after{border-color:var(--mint);transform:rotate(180deg)}
+.logo i{width:4px;background:var(--cream);height:15px;border-radius:2px}
+h1{font-weight:900;letter-spacing:1px;font-size:23px;margin:0;color:var(--cream)}
+.brand span{border-left:1px solid #3c4753;padding-left:14px;color:var(--muted);letter-spacing:2px;font-size:14px}
+.actions{gap:8px}button{font:inherit;color:#dce4e9;cursor:pointer;border:1px solid #36434f;border-radius:9px;background:#1c2632;min-height:40px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 15px;white-space:nowrap;transition:background .14s,color .14s,transform .1s}
+button[disabled]{cursor:default;opacity:.47}button:hover:not(:disabled){background:#293b4a;color:white}
+button:active:not(:disabled){transform:translateY(2px)}
+button:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+button svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav{border-top:1px solid var(--line);margin:0 2px 18px;border-bottom:1px solid var(--line);gap:4px}
+nav button{flex:1;background:none;border:0;border-radius:0;position:relative;min-height:49px;color:var(--muted);font-weight:600}
+nav button span{font:13px ui-monospace,monospace;opacity:.72;letter-spacing:1px}
+nav button.current{color:var(--cream)}
+nav button.current span{color:var(--orange)}
+nav button.current:after{content:"";position:absolute;background:var(--orange);bottom:-1px;left:8%;right:8%;height:3px;border-radius:3px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:3.4%;margin:0 auto;transition:gap .25s;width:100%}
+.device{padding:2.55%;border-radius:13%;border:1px solid #51606e;background:linear-gradient(150deg,#37444f,#242e39 22%,#141921 64%,#2c3843);box-shadow:inset 0 1px 1px #71828e,0 5px 0 #06090d,0 6px 0 #303e4c,0 18px 36px #0006;position:relative;transition:transform .25s}
+.docked .device:first-child{transform:translateX(3.4%)}.docked .device:last-child{transform:translateX(-3.4%)}
+.screen{position:relative;display:block;width:100%;aspect-ratio:1;overflow:hidden;isolation:isolate;border-radius:12.5%;box-shadow:0 0 0 4px #070b10,0 0 0 5px #ffffff0e;touch-action:none;user-select:none;background:#0a1019}
+img{width:200%;height:100%;display:block;max-width:none;pointer-events:none;-webkit-user-drag:none}
+#right img{transform:translateX(-50%)}
+.device:after{content:"";width:3px;position:absolute;right:0;top:43%;height:14%;background:#77818b;border-radius:6px}
+.device+ .device:after{left:0;right:auto}
+.docked .device:after{background:var(--mint);box-shadow:0 0 12px var(--mint)}
+.controls{justify-content:center;gap:10px;margin:30px 0 12px;flex-wrap:wrap}
+.controls button{min-height:45px;font-weight:bold;font-size:15px}
+.controls button.main{background:var(--orange);border-color:#ffc56e;color:#18180f;min-width:174px}
+.controls button.main:hover{background:#ffb961}
+.controls button.alt{border-color:#3a8a82;color:var(--mint);background:#103330}
+.controls button.alt:hover{background:#1f4841}
+#status{font-size:14px;color:#a6b7c6;text-align:center;margin:0 0 4px;min-height:21px}
+#net.lost{color:#ff8377;border-color:#cc6054}
+[hidden]{display:none!important}
+@media(max-width:760px){main{min-width:0;width:95vw}.brand span,nav button span{display:none}
+h1{font-size:17px}.brand{gap:5px}.actions{gap:4px}.actions button{font-size:13px;min-height:34px;padding:0 8px}.actions svg{display:none}nav{gap:0}nav button{font-size:13px;padding:0 4px}.controls button{font-size:14px;padding:0 10px}.controls button.main{min-width:120px}}
+@media(max-width:620px){.pair{grid-template-columns:1fr;gap:15px;width:min(84vw,380px)}.docked .device{transform:none!important}.device:after{display:none}.controls{position:sticky;bottom:0;padding:10px 4px;background:#0c141ef5;border-radius:12px}.brand .logo{display:none}main{margin:12px auto}.actions button{padding:0 6px}}
+@media (min-width:761px) and (max-height:784px){
+  main{margin:10px auto;width:min(1040px,96vw,calc((100svh - 220px)*2.04))}
+  header{margin-bottom:10px}.actions button{min-height:35px}
+  nav{margin-bottom:12px}nav button{min-height:40px}
+  .controls{margin:22px 0 8px}.controls button{min-height:42px}
+  #status{margin-bottom:0}
+}
+@media (min-width:761px) and (min-height:785px){
+  main{width:min(1056px,96vw,calc((100svh - 278px)*2.05))}
+}
+#layout{display:none}
+@media (max-width:760px){
+  #layout{display:inline-flex}
+  main:not(.zoom) .pair{width:100%;grid-template-columns:1fr 1fr;gap:3.4%}
+  main:not(.zoom) .docked .device:first-child{transform:translateX(3.4%)!important}
+  main:not(.zoom) .docked .device:last-child{transform:translateX(-3.4%)!important}
+  main:not(.zoom) .controls{position:static;background:none;margin:20px 0 4px;padding:0}
+  main:not(.zoom) .screen{box-shadow:0 0 0 2px #05090f}
+  main:not(.zoom) .device:after{display:block;width:2px}
+  main.zoom .pair{grid-template-columns:1fr;gap:18px;width:min(90vw,442px)}
+  main.zoom .device{transform:none!important}
+  main.zoom .device:after{display:none}
+  main.zoom .controls{position:sticky;bottom:0;padding:10px 4px;background:#0c141ef5;border-radius:12px}
+  #status{font-size:13px;padding:6px}
+  .controls{gap:7px}
+}
+@media(max-width:490px){.controls button,.controls button.main{font-size:13px;min-height:38px;min-width:0;padding:0 9px}}
+</style></head>
+<body>
+<main>
+<header>
+<div class="brand"><div class="logo"><i></i></div><h1>咔嗒拆弹</h1><span>双机模拟器</span></div>
+<div class="actions">
+<button id="layout" aria-pressed="false">放大</button>
+<button id="pause"><svg viewBox="0 0 20 20"><path d="M6 4v12M14 4v12" stroke-width="3"/></svg><span>暂停</span></button>
+<button id="reset"><svg viewBox="0 0 20 20"><path d="M3 4v5h5M3.5 8A7 7 0 1 1 4 14"/></svg>重置</button>
+</div></header>
+<nav aria-label="场景预览">
+<button data-scene="0"><span>01</span>配对</button>
+<button data-scene="1"><span>02</span>任务大厅</button>
+<button data-scene="2"><span>03</span>协作解谜</button>
+<button data-scene="3"><span>04</span>磁吸终局</button>
+<button data-scene="4"><span>05</span>双屏结算</button>
+</nav>
+<section class="pair" aria-label="双机实时画面">
+<div class="device"><div class="screen" id="left"><img alt="第一台模拟器" draggable="false"></div></div>
+<div class="device"><div class="screen" id="right"><img alt="第二台模拟器" draggable="false"></div></div>
+</section>
+<div class="controls">
+<button id="join" class="main">模拟吸合</button>
+<button id="joinRight" class="alt" hidden>贴现场端右边</button>
+<button id="deal" class="alt" hidden>随机换题</button>
+<button id="example" hidden>教学示例</button>
+<button id="net">模拟断联</button>
+<button id="failure" hidden>查看失败</button>
+</div>
+<p id="status" role="status">正在连接模拟器…</p>
+</main>
+<script>
+// Display the two halves of the engine PNG. The browser owns no game state or drawing.
+const $=s=>document.querySelector(s),screens=[...document.querySelectorAll('.screen')];
+let meta={},lastURL=null,queue=Promise.resolve();
+const points=new Map();
+function post(path,body){
+  queue=queue.catch(()=>{}).then(()=>fetch('/api/v1/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}));
+  return queue;
+}
+function send(code){
+  const body={pointers:[...points.values()]};
+  if(code)body.actions=[{code,pressed:true}];
+  return post('input',body)
+}
+function control(command){return post('control',{command})}
+function clearTouch(){
+  // Cancel inside the game before releasing the host pointer tracks.
+  if(points.size)send(41);
+  points.clear();return send()
+}
+function shortcut(code){
+  clearTouch();
+  if(meta.simulation?.paused)control('resume');
+  send(code)
+}
+screens.forEach((el,index)=>{
+  function input(e){
+    e.preventDefault();
+    let track=points.get(e.pointerId)?.track;
+    if(e.type==='pointerdown'){
+      if(points.size===2)return;
+      el.setPointerCapture(e.pointerId);
+      track=[...points.values()].find(x=>x.track===0)?1:0;
+    } else if(track==null)return;
+    if(e.type==='pointercancel'){clearTouch();return}
+    const bounds=el.getBoundingClientRect();
+    const val=x=>Math.max(0,Math.min(479,Math.floor(x*480)));
+    const pt={track,x:index*480+val((e.clientX-bounds.left)/bounds.width),y:val((e.clientY-bounds.top)/bounds.height)};
+    const prev=points.get(e.pointerId);
+    if(!prev||Math.abs(pt.x-prev.x)+Math.abs(pt.y-prev.y)>=4||e.type==='pointerup'){
+      points.set(e.pointerId,pt);send();
+    }
+    if(e.type==='pointerup'){points.delete(e.pointerId);send()}
+  }
+  for(const evt of ['pointerdown','pointermove','pointerup','pointercancel']) el.addEventListener(evt,input);
+});
+window.addEventListener('blur',()=>{if(points.size)clearTouch()});
+$('#layout').onclick=()=>{
+  const zoom=$('main').classList.toggle('zoom');
+  $('#layout').textContent=zoom?'并排':'放大';
+  $('#layout').setAttribute('aria-pressed',String(zoom));
+};
+$('#reset').onclick=()=>{clearTouch();control('reset');control('resume')};
+$('#pause').onclick=()=>{clearTouch();control(meta.simulation?.paused?'resume':'pause')};
+$('#net').onclick=()=>{clearTouch();send(23)};
+$('#deal').onclick=()=>shortcut(meta.phase==='play'?40:32);
+$('#example').onclick=()=>shortcut(39);
+$('#failure').onclick=()=>shortcut(meta.result===1?35:34);
+for(const b of document.querySelectorAll('nav button'))b.onclick=()=>shortcut(30+Number(b.dataset.scene));
+$('#join').onclick=()=>send(meta.docked?22:meta.phase==='vent'?(meta.agent?20:21):20);
+$('#joinRight').onclick=()=>send(meta.agent?21:20);
+function show(m){
+  meta=m;
+  const paused=m.simulation.paused,vent=m.phase==='vent',pair=m.phase==='pair',inAir=!m.docked;
+  $('.pair').classList.toggle('docked',!!m.docked);
+  const tab={pair:0,lobby:1,armed:1,play:2,vent:3,result:4}[m.phase];
+  for(const b of document.querySelectorAll('nav button'))b.classList.toggle('current',+b.dataset.scene===tab);
+  $('#join').textContent=m.docked?'拉开设备':vent?'贴现场端左边':pair?'模拟吸合':'重新吸合';
+  $('#joinRight').hidden=!vent||!inAir;
+  $('#join').disabled=$('#joinRight').disabled=paused||!m.calibrated||!m.online||(vent&&inAir&&!m.can_snap);
+  $('#deal').hidden=!m.online||!['pair','play','result'].includes(m.phase);
+  $('#deal').textContent=m.phase==='play'?'换题重开':'随机开局';
+  $('#example').hidden=!m.online||(!pair&&m.phase!=='play');
+  $('#net').textContent=m.online?'模拟断联':'恢复连接';
+  $('#net').classList.toggle('lost',!m.online);
+  $('#net').disabled=paused;
+  $('#net').hidden=pair&&!!m.online;
+  $('#pause span').textContent=paused?'继续':'暂停';
+  $('#pause svg path').setAttribute('d',paused?'M6 4l9 6-9 6Z':'M6 4v12M14 4v12');
+  $('#failure').hidden=m.phase!=='result';
+  $('#failure').textContent=m.result===1?'查看失败':'查看成功';
+  const hints={
+    pair:'模拟吸合后一起准备，或点「随机开局」直接试玩第一关。',
+    lobby:'分别在两块屏幕点「准备就绪」。现场端可切换任务，任一端可交换角色。',
+    armed:m.docked?'点击「拉开设备」开始本局。':'两台设备正在确认分离…',
+    play:m.docked?'本局仍在计时。拉开设备后继续解谜。':m.focus?'专家按顺序查表。现场端沿线短划，看到「松手剪断」后松开。已剪断的线不会再次扣分。':'点击现场端的面板开始解谜，专家可在另一块屏幕上标记规则。',
+    vent:m.docked?'先拉开设备。核对当前失误次数后，重新查表。':m.retry_dock?'重查「有失误」列，再选择现场端的对接边。':'现场端报核心颜色和失误次数，专家查表。用下方按钮模拟两台设备吸合。',
+    result:m.docked?'点击屏幕上的「再来一局」后，拉开设备即可重新开始。':'点击「重新吸合」，然后重试或返回大厅。'
+  };
+  const hint=paused?'模拟已暂停，点「继续」恢复操作。':!m.online?'已模拟断联，点「恢复连接」重新同步。':hints[m.phase];
+  if($('#status').textContent!==hint)$('#status').textContent=hint;
+}
+async function refresh(){
+  const started=performance.now();
+  try{
+    const res=await fetch('/api/v1/frame',{cache:'no-store'});
+    if(!res.ok)throw Error(res.status);
+    const m=JSON.parse(res.headers.get('X-Mosaico-State'));
+    const url=URL.createObjectURL(await res.blob());
+    const buffer=new Image();buffer.src=url;await buffer.decode();
+    for(const el of screens)el.firstChild.src=url;
+    show(m);
+    if(lastURL)URL.revokeObjectURL(lastURL);
+    lastURL=url;
+  }catch(e){$('#status').textContent='模拟器连接中断，正在重试…';await new Promise(r=>setTimeout(r,900))}
+  setTimeout(refresh,document.hidden?600:Math.max(5,50-(performance.now()-started)));
+}
+refresh();
+</script></body></html>

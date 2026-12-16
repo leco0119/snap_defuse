@@ -1,0 +1,79 @@
+"""Extract field gestures and performance samples from report.py's filtered timeline."""
+
+import argparse
+import csv
+from collections import Counter
+from pathlib import Path
+import re
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("directory", type=Path, help="Directory with timeline.csv produced by report.py")
+base = parser.parse_args().directory
+state, inputs, masks = {}, {}, {}
+with (base / "timeline.csv").open(encoding="utf-8-sig") as src, (base / "gestures.csv").open(
+    "w", encoding="utf-8-sig", newline=""
+) as gestures, (base / "refresh.csv").open("w", encoding="utf-8-sig", newline="") as refresh:
+    out, perf = csv.writer(gestures), csv.writer(refresh)
+    out.writerow(["time", "device", "round", "panel", "x", "y", "end_x", "end_y", "dx", "dy", "row", "outcome"])
+    perf.writerow(["time", "device", "role", "phase", "round", "submitted_fps", "timer", "skip", "draw_us", "lcd_us"])
+    totals = Counter()
+    lines = []
+    for e in csv.DictReader(src):
+        dev = e["device"]
+        now = e["host_local"][11:23]
+        data = dict(re.findall(r"(\w+)=([^\s]+)", e["message"]))
+        k = e["kind"]
+        if k == "SDGAME":
+            state[dev] = data
+            continue
+        if k == "SDINPUT":
+            inputs[dev] = data
+            continue
+        if dev not in state:
+            continue
+        s = state[dev]
+        if k == "SDPERF":
+            perf.writerow(
+                [
+                    now,
+                    dev,
+                    s["role"],
+                    s["phase"],
+                    s["round"],
+                    int(data["fps_x10"]) / 10,
+                    data.get("clock"),
+                    data.get("skip"),
+                    data.get("draw_us"),
+                    data.get("lcd_us"),
+                ]
+            )
+        if k != "SDTOUCH" or "from" not in data or s["role"] != "A" or s["phase"] != "play" or s["focus"] == "0":
+            continue
+        (x, y), (u, v) = [map(int, data[key].split(",")) for key in ("from", "to")]
+        if x < 80 or x >= 400 or y < 198 or y >= 413:
+            continue
+        op = inputs.get(dev, {})
+        key = (s["round"], s["focus"])
+        used = masks.setdefault(key, set())
+        bits = int(data.get("rows", "0"))
+        row = bits.bit_length() if bits and not bits & (bits - 1) else 0
+        if data.get("op") == "5":
+            row = int(op["value"])
+            outcome = "submitted" if op["accepted"] == "1" else "rejected"
+            if outcome == "submitted":
+                used.add(row)
+        elif row in used:
+            outcome = "already_cut"
+        elif abs(x - u) < 36:
+            outcome = "short_or_tap"
+        elif data.get("cancel") == "1":
+            outcome = "cancelled"
+        else:
+            outcome = "ignored"
+        totals[outcome] += 1
+        line = [now, dev, s["round"], s["focus"], x, y, u, v, u - x, v - y, row, outcome]
+        out.writerow(line)
+        lines.append(line)
+    print(dict(totals))
+    for line in lines[-7:]:
+        print(*line)

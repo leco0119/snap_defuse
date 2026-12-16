@@ -1,0 +1,96 @@
+# Host unit tests for the pure-C model (no ESP-IDF, any C11 compiler).
+#   cmake -S tests/host -B build-host && cmake --build build-host --config Release
+#   ctest --test-dir build-host -C Release --output-on-failure
+cmake_minimum_required(VERSION 3.16)
+project(snap_defuse_host_tests LANGUAGES C)
+enable_testing()
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+
+set(SNAP_LINK_DIR "${CMAKE_CURRENT_LIST_DIR}/../../components/snap_link")
+add_executable(test_snap_link
+    test_snap_link.c
+    "${SNAP_LINK_DIR}/snap_link.c"
+    "${SNAP_LINK_DIR}/snap_ping.c")
+target_include_directories(test_snap_link PRIVATE "${SNAP_LINK_DIR}/include")
+if(MSVC)
+    target_compile_options(test_snap_link PRIVATE /W4 /WX)
+else()
+    target_compile_options(test_snap_link PRIVATE -Wall -Wextra -Werror -pedantic)
+endif()
+add_test(NAME test_snap_link COMMAND test_snap_link)
+
+add_executable(test_wires test_wires.c ../../components/app_game/wires.c)
+target_include_directories(test_wires PRIVATE ../../components/app_game/include)
+if(MSVC)
+    target_compile_options(test_wires PRIVATE /W4 /WX /utf-8)
+else()
+    target_compile_options(test_wires PRIVATE -Wall -Wextra -Werror -pedantic)
+endif()
+add_test(NAME test_wires COMMAND test_wires)
+
+add_executable(test_radio test_radio.c
+    ../../components/app_game/app_game.c ../../components/app_game/wires.c
+    ../../components/app_game_sync/app_game_sync.c ../../components/app_game_sync/sd_radio.c
+    "${SNAP_LINK_DIR}/snap_link.c")
+target_include_directories(test_radio PRIVATE ../../components/app_game_sync/include)
+if(MSVC)
+    target_compile_options(test_radio PRIVATE /W4 /WX /utf-8)
+else()
+    target_compile_options(test_radio PRIVATE -Wall -Wextra -Werror -pedantic)
+endif()
+add_test(NAME test_radio COMMAND test_radio)
+
+add_executable(test_snap_game test_snap_game.c
+    ../../components/app_game/app_game.c
+    ../../components/app_game/wires.c
+    ../../components/app_game_sync/app_game_sync.c
+    "${SNAP_LINK_DIR}/snap_link.c")
+target_include_directories(test_snap_game PRIVATE ../../components/app_game_sync/include)
+if(MSVC)
+    target_compile_options(test_snap_game PRIVATE /W4 /WX /utf-8)
+else()
+    target_compile_options(test_snap_game PRIVATE -Wall -Wextra -Werror -pedantic)
+endif()
+add_test(NAME test_snap_game COMMAND test_snap_game)
+
+# The host renderer uses the same generated glyphs as the device.
+if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/../../build-host/type.inc")
+    add_executable(test_render test_render.c ../../tools/simulator/pair.c
+        ../../components/app_game/app_game.c ../../components/app_game/wires.c
+        ../../components/app_game_sync/app_game_sync.c
+        ../../components/app_game_runtime/paint.c
+        ../../components/app_game_runtime/illustrations.c
+        ../../components/app_game_runtime/screens.c
+        "${SNAP_LINK_DIR}/snap_link.c")
+    if(MSVC)
+        target_compile_options(test_render PRIVATE /utf-8)
+    else()
+        target_link_libraries(test_render PRIVATE m)
+    endif()
+    add_test(NAME test_render COMMAND test_render)
+endif()
+
+# Exercise the same BSP filter, presence tracker and sessions as the boards.
+set(BSP_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../../submodule/esp-mosaico-bsp/components")
+set(APP_LINK_DIR "${CMAKE_CURRENT_LIST_DIR}/../../components/app_link")
+set(SNAP_SENSOR_SOURCES
+    "${APP_LINK_DIR}/snap_mag.c"
+    "${BSP_DIR}/mosaico_interaction/mosaico_mag_classifier.c"
+    "${BSP_DIR}/mosaico_interaction/mosaico_topology.c"
+    "${BSP_DIR}/mosaico_peer_link/mosaico_peer_session.c")
+add_executable(test_snap_mag test_snap_mag.c)
+add_executable(test_snap_dock test_snap_dock.c "${SNAP_LINK_DIR}/snap_link.c"
+    "${APP_LINK_DIR}/snap_dock.c")
+foreach(target test_snap_mag test_snap_dock)
+    target_sources(${target} PRIVATE ${SNAP_SENSOR_SOURCES})
+    target_include_directories(${target} PRIVATE stubs "${APP_LINK_DIR}" "${SNAP_LINK_DIR}/include"
+        "${BSP_DIR}/mosaico_interaction/include" "${BSP_DIR}/mosaico_peer_link/include")
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /W4 /WX)
+        target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS)
+    else()
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Werror -pedantic)
+    endif()
+    add_test(NAME ${target} COMMAND ${target})
+endforeach()

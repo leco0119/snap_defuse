@@ -1,0 +1,18 @@
+dependencies:
+  idf: ">=6.2"
+  esp-mosaico-bsp:
+    version: "*"
+    override_path: "../../../submodule/esp-mosaico-bsp/components/esp-mosaico-bsp"
+  esp_iris:
+    version: "*"
+    override_path: "../../../submodule/esp-mosaico-utils/ESP-Iris/components/esp_iris"
+  # Magnetic contact classification and the ESP-NOW contact-session transport.
+  mosaico_interaction:
+    version: "*"
+    override_path: "../../../submodule/esp-mosaico-bsp/components/mosaico_interaction"
+  mosaico_peer_link:
+    version: "*"
+    override_path: "../../../submodule/esp-mosaico-bsp/components/mosaico_peer_link"
+  espressif/esp-gsp: "==1.5.1"
+  # The BSP display adapter uses headers deprecated by LVGL 9.6.
+  lvgl/lvgl: "==9.5.0"
