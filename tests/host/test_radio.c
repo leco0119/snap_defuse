@@ -31,7 +31,8 @@ static void run(unsigned ms)
 
 static void dock(uint32_t session, snap_edge_t left)
 {
-    snap_edge_t right=left==SNAP_EDGE_LEFT?SNAP_EDGE_RIGHT:SNAP_EDGE_LEFT;
+    snap_edge_t right=left==SNAP_EDGE_LEFT?SNAP_EDGE_RIGHT:left==SNAP_EDGE_RIGHT?SNAP_EDGE_LEFT:
+                      left==SNAP_EDGE_TOP?SNAP_EDGE_BOTTOM:SNAP_EDGE_TOP;
     for (unsigned i=0; i<2; ++i) {
         snap_link_on_attached(link+i,link[1-i].self_id,session,i?right:left,i?left:right,0,now);
         link[i].detected_edges=(uint8_t)(1u<<(link[i].local_edge-1));
@@ -58,6 +59,7 @@ static void check(unsigned phase,unsigned agent)
         CHECK(!r[i].handing && !r[i].pending && r[i].online);
     }
     CHECK(state(0)->seed==state(1)->seed && state(0)->strikes==state(1)->strikes);
+    CHECK(state(0)->vents==state(1)->vents && state(0)->can_snap==state(1)->can_snap);
     CHECK(!memcmp(state(0)->puzzle.wires,state(1)->puzzle.wires,8));
 }
 
@@ -123,9 +125,25 @@ int main(void)
         CHECK(state(0)->cut[m-1]==state(1)->cut[m-1] && state(0)->cut[m-1]);
     }
     check(SD_VENT,1);
-    snap_edge_t target=sd_target(state(1)->color,1);
-    dock(101,target==SNAP_EDGE_LEFT?SNAP_EDGE_RIGHT:SNAP_EDGE_LEFT);
+    sd_vent_t q=sd_vent_deal(state(1)->seed,0);
+    dock(101,sd_vent_edge(q,false,q.field,1));
     drop[1]=2;
+    run(1450);
+    check(SD_VENT,1);
+    CHECK(state(0)->vents==1 && !state(0)->can_snap);
+    pull();
+    run(900);
+    check(SD_VENT,1);
+    CHECK(state(0)->can_snap);
+    q=sd_vent_deal(state(1)->seed,1);
+    dock(102,sd_vent_edge(q,false,q.field,0)); /* The first wire miss still counts. */
+    drop[1]=2;
+    run(1900);
+    check(SD_VENT,1);
+    CHECK(state(0)->retry_dock && state(0)->vents==1 && state(0)->strikes==2);
+    pull();
+    run(930);
+    dock(103,sd_vent_edge(q,false,q.field,2));
     run(1450);
     check(SD_RESULT,1);
     CHECK(state(0)->result==SD_CLEAR && state(0)->elapsed==state(1)->elapsed);
@@ -140,10 +158,49 @@ int main(void)
     sd_radio_init(&r[0],boot[0],932,now);
     run(1400);
     CHECK(!r[1].online);
-    dock(102,SNAP_EDGE_RIGHT);
+    dock(104,SNAP_EDGE_RIGHT);
     run(1050);
     check(SD_LOBBY,0);
     CHECK(state(1)->seed==932);
+    input(0,SD_MISSION,1);
+    run(220);
+    input(0,SD_READY,1);
+    input(1,SD_READY,1);
+    run(200);
+    pull(); run(800);
+    input(0,SD_OPEN,2);
+    run(220);
+    CHECK(sd_in_map(state(1)));
+    input(1,SD_GATE,FW_A);
+    drop[1]=2;
+    run(1200);
+    CHECK(state(0)->fw.gate==FW_A && state(1)->fw.gate==FW_A && r[1].pending);
+    drop[1]=2;
+    input(1,SD_GATE,FW_SHUT);
+    run(300);
+    CHECK(!state(0)->fw.gate && !state(1)->fw.gate && !r[1].pending);
+    input(1,SD_GATE,FW_B);
+    run(200);
+    CHECK(state(0)->fw.gate==FW_B);
+    drop[1]=20;
+    run(350);
+    CHECK(!state(0)->fw.gate && r[0].online);
+    drop[1]=0;
+    run(2400);
+    CHECK(!state(0)->fw.gate && !r[1].pending);
+    input(1,SD_GATE,FW_A);
+    run(5300);
+    CHECK(!state(0)->fw.gate && !state(0)->fw.cool_ms[0] && !r[1].pending);
+    input(1,SD_GATE,FW_A);
+    run(200);
+    CHECK(state(0)->fw.gate==FW_A);
+    drop[0]=drop[1]=60;
+    run(1300);
+    CHECK(!r[0].online && !r[1].online && !state(0)->fw.gate);
+    drop[0]=drop[1]=0;
+    run(2300);
+    check(SD_PLAY,0);
+    CHECK(!state(0)->fw.gate && !state(1)->fw.gate);
     printf("radio passed, %u dropped frames, all delivered frames duplicated\n",lost);
     return 0;
 }

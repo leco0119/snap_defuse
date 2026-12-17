@@ -27,11 +27,11 @@ static void input_pair(void *ctx,const raylib_lite_game_input_v1_t *e)
         pair_pointer(p,e->track_id,e->x,e->y,e->pressed);
     else if (e->type==RAYLIB_LITE_GAME_INPUT_ACTION && e->pressed) {
         if (e->code==4) reset_pair(p);
-        else if (e->code==3) p->paused=!p->paused;
+        else if (e->code==3) { pair_control(p,41); p->paused=!p->paused; }
         else pair_control(p,e->code);
     } else if (e->type==RAYLIB_LITE_GAME_INPUT_CONTROL) {
         if (e->code==RAYLIB_LITE_GAME_CONTROL_RESET) reset_pair(p);
-        else p->paused=e->code==RAYLIB_LITE_GAME_CONTROL_PAUSE;
+        else { pair_control(p,41); p->paused=e->code==RAYLIB_LITE_GAME_CONTROL_PAUSE; }
     }
 }
 
@@ -65,9 +65,10 @@ static uint32_t digest(const void *value)
         sd_publish(&copy,&wire);
         for (unsigned j=0;j<sizeof wire.bytes;j++) hash=hash*31u+wire.bytes[j];
         hash=hash*31u+p->touch[i].tab;
-        hash=hash*31u+p->touch[i].mark;
         hash=hash*31u+p->touch[i].bookmark[0];
         hash=hash*31u+p->touch[i].bookmark[1];
+        hash=hash*31u+p->touch[i].pin;
+        hash=hash*31u+p->touch[i].held;
     }
     return hash;
 }
@@ -78,19 +79,25 @@ static int serialize(const void *value,char *out,size_t len)
     const sd_state_t *s=&p->peer[p->authority].game.state;
     static const char *const names[]={"pair","lobby","armed","play","vent","result"};
     const sd_touch_t *expert=&p->touch[1-s->agent];
+    sd_vent_t q=sd_vent_deal(s->seed,s->vents);
+    bool show=s->phase==SD_VENT && s->can_snap;
     int n=snprintf(out,len,
         "{\"phase\":\"%s\",\"tick\":%u,\"round\":%u,\"agent\":%u,\"ready\":%u,"
         "\"online\":%d,\"calibrated\":%d,\"docked\":%d,\"can_snap\":%d,"
         "\"mission\":%u,\"ms\":%u,\"errors\":%u,\"focus\":%u,\"solved\":%u,"
-        "\"color\":%u,\"result\":%u,\"note\":%u,\"poses\":[%u,%u],"
+        "\"vents\":%u,\"cores\":[%d,%d],\"result\":%u,\"note\":%u,\"poses\":[%u,%u],"
         "\"seed\":%u,\"tab\":%u,\"marks\":[%u,%u],\"wire\":%u,"
         "\"cut\":[%u,%u],\"retry_dock\":%u,"
+        "\"pos\":%u,\"goal\":%u,\"laser\":%u,\"gate\":%u,\"left_ms\":%u,"
+        "\"cool\":[%u,%u],\"pin\":%u,\"held\":%u,\"elapsed\":%u,"
         "\"replica\":[%u,%u],\"session\":%u,\"state_hash\":\"%08x\"}",
         names[s->phase],p->tick,s->round,s->agent,s->ready,!p->offline,p->now>=SD_CAL_MS,
         p->links[0].docked,s->can_snap,s->mission,s->remaining,s->strikes,s->focus,s->solved,
-        s->color,s->result,s->note,p->links[0].local_edge,p->links[1].local_edge,
+        s->vents,show?q.field:-1,show?q.expert:-1,s->result,s->note,p->links[0].local_edge,p->links[1].local_edge,
         s->seed,expert->tab,expert->bookmark[0],expert->bookmark[1],s->last_wire,
         s->cut[0],s->cut[1],(unsigned)s->retry_dock,
+        s->fw.pos,s->fw.goal,fw_laser_cell(s->elapsed),s->fw.gate,s->fw.left_ms,
+        s->fw.cool_ms[0],s->fw.cool_ms[1],expert->pin,expert->held,s->elapsed,
         p->peer[0].revision,p->peer[1].revision,p->session,digest(value));
     return n<0 || (size_t)n>=len?-1:n;
 }

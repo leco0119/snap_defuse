@@ -77,12 +77,13 @@ static void input(sd_radio_t *r,uint32_t now)
                 app_link_request_recalibration();
             continue;
         }
-        if (!r->online) { game.touch.down=false; continue; }
+        if (!r->online) { game.touch.down=p.down; game.touch.cancelled=true; continue; }
         uint8_t value=0;
         bool agent=r->side==s->agent;
         int op=sd_gesture(&game.touch,s,agent,p.x,p.y,p.down,&value);
         if (op>=0) {
             bool ok=sd_radio_input(r,s->round,(uint8_t)op,value,now);
+            if (!ok && op==SD_GATE) game.touch.held=0;
             ESP_LOGI(TAG,"SDINPUT op=%d value=%u accepted=%d seq=%" PRIu32,op,value,ok,r->input_seq);
         }
         if (!p.down) {
@@ -104,8 +105,10 @@ static game_fx_t feedback(const sd_state_t *s,const sd_state_t *old,bool agent)
         if (s->phase==SD_LOBBY && old->phase==SD_PAIR) return FX_PAIR;
     }
     if (s->round!=old->round) return FX_NONE;
-    if (s->strikes>old->strikes) return FX_STRIKE;
-    if (s->solved!=old->solved && s->phase==SD_PLAY) return FX_SOLVE;
+    if (s->strikes>old->strikes) return !agent && sd_in_map(s)?FX_NONE:FX_STRIKE;
+    if (s->fw.gate && s->fw.gate!=old->fw.gate) return FX_READY;
+    if (agent && s->note==SD_PUSHED && old->note!=SD_PUSHED) return FX_OPEN;
+    if (s->vents>old->vents || (s->solved!=old->solved && s->phase==SD_PLAY)) return FX_SOLVE;
     if (s->focus && s->focus!=old->focus && agent) return FX_OPEN;
     if (agent && s->remaining && s->remaining<=10000 &&
         (s->remaining+999)/1000!=(old->remaining+999)/1000) return FX_TICK;
@@ -124,6 +127,10 @@ static uint16_t tick(const snap_link_t *link,uint32_t boot,uint32_t now)
     const sd_state_t *old=&game.last.state;
     if (old->round!=s->round || old->agent!=s->agent || s->phase==SD_PAIR)
         game.touch=(sd_touch_t){0};
+    if (!r->online || (game.touch.held && !r->pending)) {
+        game.touch.held=0;
+        game.touch.cancelled=true;
+    }
     input(r,now);
     size_t len=sd_radio_transmit(r,game.wire,now);
     if (len) {
@@ -134,7 +141,8 @@ static uint16_t tick(const snap_link_t *link,uint32_t boot,uint32_t now)
     bool changed=s->round!=old->round || s->phase!=old->phase || s->agent!=old->agent ||
         s->ready!=old->ready || s->mission!=old->mission || s->solved!=old->solved ||
         s->focus!=old->focus || s->strikes!=old->strikes || s->note!=old->note ||
-        s->docked!=old->docked || s->can_snap!=old->can_snap ||
+        s->fw.pos!=old->fw.pos || s->fw.gate!=old->fw.gate ||
+        s->vents!=old->vents || s->docked!=old->docked || s->can_snap!=old->can_snap ||
         link->calibration!=game.last.cal || lost!=game.last.lost;
     game_fx_t fx=feedback(s,old,s->agent==r->side);
     if (fx!=FX_NONE) sound_push(fx);
@@ -145,11 +153,17 @@ static uint16_t tick(const snap_link_t *link,uint32_t boot,uint32_t now)
         ESP_LOGI(TAG,"SDGAME side=%u role=%c phase=%s round=%" PRIu32 " seed=%08" PRIx32
                  " ready=%u focus=%u done=%u err=%u ms=%" PRIu32 " note=%u result=%u"
                  " dock=%d can=%d session=%08" PRIx32 " online=%d rev=%" PRIu32
-                 " cal=%u tx=%" PRIu32 " rx=%" PRIu32 " fx=%u",
+                 " cal=%u tx=%" PRIu32 " rx=%" PRIu32 " fx=%u vents=%u",
                  r->side,s->agent==r->side?'A':'E',phases[s->phase],s->round,s->seed,
                  s->ready,s->focus,s->solved,s->strikes,s->remaining,s->note,s->result,
                  s->docked,s->can_snap,link->docked_session,r->online,r->peer.revision,
-                 (unsigned)link->calibration,r->sent,r->received,(unsigned)fx);
+                 (unsigned)link->calibration,r->sent,r->received,(unsigned)fx,s->vents);
+        if (s->mission==SD_FIREWALL && (s->focus==2 || old->focus==2))
+            ESP_LOGI(TAG,"SDFW side=%u role=%c round=%" PRIu32 " epoch=%u t=%" PRIu32
+                     " pos=%u safe=%u goal=%u laser=%u gate=%u left=%u note=%u",
+                     r->side,s->agent==r->side?'A':'E',s->round,s->fw.epoch,s->elapsed,
+                     s->fw.pos,s->fw.safe,s->fw.goal,fw_laser_cell(s->elapsed),
+                     s->fw.gate,s->fw.left_ms,s->note);
         if (s->phase==SD_RESULT && old->phase!=SD_RESULT)
             ESP_LOGI(TAG,"SDSPLIT elapsed=%" PRIu32 " three=%" PRIu32 " four=%" PRIu32 " last=%u",
                      s->elapsed,s->split[0],s->split[1],s->last_wire);

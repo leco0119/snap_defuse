@@ -7,11 +7,11 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
-PATTERN = re.compile(r"\b(SDGAME|SDINPUT|SDMOTOR|SDAUDIO|SDPERF|SDTOUCH|SDSPLIT|SDM3|SDHW|SDTX|MAGLAB)\b.*")
+PATTERN = re.compile(r"\b(SDGAME|SDFW|SDINPUT|SDMOTOR|SDAUDIO|SDPERF|SDTOUCH|SDSPLIT|SDM3|SDHW|SDTX|MAGLAB)\b.*")
 FIELD = re.compile(r"(\w+)=([^\s]+)")
 FAULT = re.compile(r"Guru Meditation|Stack overflow|assert failed|abort\(\)|rebooting|LCD stopped|SDTX |SDAUDIO .*err=|watchdog triggered", re.I)
 PHASES = ("phase", "round", "seed", "ready", "done", "focus", "err", "note", "result", "dock", "can")
-OPERATIONS = ("ready", "swap", "mission", "open", "back", "swipe", "retry", "home")
+OPERATIONS = ("ready", "swap", "mission", "open", "back", "swipe", "retry", "home", "move", "gate")
 
 
 def capture_start(path):
@@ -127,7 +127,7 @@ def main():
             op = int(data.get("op",-1))
             if 0 <= op < len(OPERATIONS):
                 msg += " " + OPERATIONS[op]
-        elif k not in ("SDTOUCH","SDSPLIT","FAULT","SDTX","MAGLAB","SDM3","SDHW") and not FAULT.search(msg):
+        elif k not in ("SDTOUCH","SDFW","SDSPLIT","FAULT","SDTX","MAGLAB","SDM3","SDHW") and not FAULT.search(msg):
             continue
         if ts > args.after:
             changes.append((wall(ts)[11:23],dev,msg))
