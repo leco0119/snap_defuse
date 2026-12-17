@@ -62,15 +62,24 @@ static void test_lifecycle(void)
     sd_step(&g,apart,600);
     snap.rotation=0;
     snap.session++;
-    snap.edge[0]=sd_target(g.state.color,1);
-    snap.edge[1]=snap.edge[0]==SNAP_EDGE_RIGHT?SNAP_EDGE_LEFT:SNAP_EDGE_RIGHT;
+    sd_vent_t q=sd_vent_deal(g.state.seed,0);
+    snap.edge[0]=sd_vent_edge(q,true,q.expert,1);
+    snap.edge[1]=sd_vent_edge(q,false,q.field,1);
+    sd_step(&g,snap,10);
+    CHECK(g.state.phase==SD_VENT && g.state.vents==1 && !g.state.retry_dock);
+    CHECK(!g.state.can_snap && !g.state.result);
+    sd_step(&g,apart,600);
+    snap.session++;
+    q=sd_vent_deal(g.state.seed,1);
+    snap.edge[0]=sd_vent_edge(q,true,q.expert,1);
+    snap.edge[1]=sd_vent_edge(q,false,q.field,1);
     sd_step(&g,snap,10);
     CHECK(g.state.result==SD_CLEAR && g.state.strikes==1);
     sd_step(&g,snap,50000);
     CHECK(g.state.result==SD_CLEAR);
     CHECK(sd_apply(&g,(sd_input_t){1,7,0,SD_RETRY,1}));
     CHECK(g.state.round==2 && g.state.phase==SD_ARMED);
-    CHECK(g.state.seed==sd_next_seed(0) && !g.state.solved && !g.state.last_wire);
+    CHECK(g.state.seed==sd_next_seed(0) && !g.state.solved && !g.state.last_wire && !g.state.vents);
     CHECK(!g.state.cut[0] && !g.state.cut[1] && !g.state.retry_dock);
     sd_puzzle_t expected=sd_deal(g.state.seed);
     CHECK(!strcmp(g.state.puzzle.serial,expected.serial));
@@ -86,6 +95,103 @@ static void test_lifecycle(void)
     snap.session++;
     sd_step(&g,snap,g.state.remaining);
     CHECK(g.state.result==SD_TIMEOUT);
+}
+
+static snap_edge_t opposite(snap_edge_t edge)
+{
+    CHECK(edge>=SNAP_EDGE_TOP && edge<=SNAP_EDGE_LEFT);
+    return (snap_edge_t)(1+((edge+1)%4));
+}
+
+static void test_tables(void)
+{
+    unsigned pairs[SD_VENTS]={0},edges[SD_VENTS]={0};
+    for(uint32_t seed=0;seed<10000;seed++) {
+        sd_vent_t first=sd_vent_deal(seed,0);
+        for(unsigned stage=0;stage<SD_VENTS;stage++) {
+            sd_vent_t q=sd_vent_deal(seed,stage);
+            CHECK(q.field<SD_CORES && q.expert<SD_CORES && q.field!=q.expert);
+            CHECK(sd_vent_edge(q,true,q.field,0)==SNAP_EDGE_NONE);
+            CHECK(sd_vent_edge(q,false,q.expert,0)==SNAP_EDGE_NONE);
+            if(stage) {
+                CHECK(q.field!=first.field && q.expert!=first.expert);
+                CHECK((q.field_edge%2)!=(first.field_edge%2));
+            }
+            unsigned decoy=3u-q.field-q.expert;
+            pairs[stage]|=1u<<(q.field*3+q.expert);
+            edges[stage]|=1u<<q.field_edge;
+            for(unsigned strikes=0;strikes<3;strikes++) {
+                snap_edge_t a=sd_vent_edge(q,true,q.expert,strikes);
+                snap_edge_t b=sd_vent_edge(q,false,q.field,strikes);
+                CHECK(b==opposite(a));
+                CHECK(a==(strikes==1?opposite(q.field_edge):q.field_edge));
+                CHECK(sd_vent_edge(q,true,decoy,strikes)==b);
+                CHECK(sd_vent_edge(q,false,decoy,strikes)==a);
+            }
+        }
+    }
+    for(int stage=0;stage<SD_VENTS;stage++) {
+        CHECK(pairs[stage]==0xEE); /* All six ordered pairs, excluding 0,4,8. */
+        CHECK(edges[stage]==0x1E);
+    }
+}
+
+static void test_contacts(void)
+{
+    sd_game_t initial;
+    play(&initial);
+    solve(&initial);
+    for(unsigned side=0;side<2;side++) for(unsigned stage=0;stage<SD_VENTS;stage++)
+    for(unsigned strikes=0;strikes<3;strikes++) {
+        sd_vent_t q=sd_vent_deal(initial.state.seed,stage);
+        snap_edge_t field=sd_vent_edge(q,true,q.expert,strikes);
+        for(int i=1;i<=4;i++) for(int j=1;j<=4;j++) {
+            sd_game_t g=initial;
+            g.state.agent=(uint8_t)side;
+            g.state.vents=(uint8_t)stage;
+            g.state.strikes=(uint8_t)strikes;
+            sd_pose_t p=joined;
+            p.session=2;
+            p.edge[side]=(snap_edge_t)i;
+            p.edge[1-side]=(snap_edge_t)j;
+            bool good=p.edge[side]==field && p.edge[1-side]==opposite(field);
+            sd_step(&g,p,10);
+            CHECK(!g.state.can_snap && g.state.vents==stage+good);
+            CHECK(g.state.strikes==strikes+!good);
+            CHECK((g.state.result==SD_CLEAR)==(good && stage==1));
+            CHECK((g.state.result==SD_STRIKES)==(!good && strikes==2));
+        }
+    }
+    /* A second release must be continuous, online and confirmed by both peers.
+       Device sessions can change while still physically attached. */
+    sd_game_t g=initial;
+    sd_pose_t p=joined;
+    p.session=2;
+    sd_vent_t q=sd_vent_deal(g.state.seed,0);
+    p.edge[0]=q.field_edge;
+    p.edge[1]=opposite(q.field_edge);
+    sd_step(&g,p,5);
+    sd_step(&g,p,1000);
+    p.session++;
+    sd_step(&g,p,1000);
+    CHECK(g.state.vents==1 && !g.state.can_snap && !g.state.strikes);
+    sd_step(&g,apart,599);
+    sd_step(&g,(sd_pose_t){.apart=true},1000);
+    sd_step(&g,apart,599);
+    CHECK(!g.state.can_snap);
+    sd_step(&g,(sd_pose_t){.online=true},1000);
+    sd_step(&g,apart,599);
+    CHECK(!g.state.can_snap);
+    sd_step(&g,apart,1);
+    CHECK(g.state.can_snap);
+    sd_step(&g,p,1);
+    CHECK(g.state.vents==1 && !g.state.strikes);
+    p.session++;
+    sd_step(&g,p,1);
+    CHECK(g.state.vents==1 && g.state.strikes==1 && g.state.retry_dock);
+    sd_step(&g,apart,600);
+    sd_step(&g,apart,g.state.remaining);
+    CHECK(g.state.result==SD_TIMEOUT && g.state.vents==1);
 }
 
 static void test_wiring(void)
@@ -134,6 +240,12 @@ static void test_updates(void)
     a.game.state.retry_dock=true;
     sd_publish(&a,&first);
     second=first;
+    second.bytes[2]=3; /* Older snapshots used byte 10 for a color. */
+    CHECK(!sd_receive(&b,0,&second));
+    second=first;
+    second.bytes[10]=1;
+    CHECK(!sd_receive(&b,0,&second));
+    second=first;
     second.bytes[64]=8;
     CHECK(!sd_receive(&b,0,&second));
     second=first;
@@ -145,7 +257,7 @@ static void test_updates(void)
     CHECK(b.game.state.seed==1499 && !strcmp(b.game.state.puzzle.serial,"S39-3A9"));
     CHECK(!memcmp(a.game.state.puzzle.wires,b.game.state.puzzle.wires,8));
     sd_command_t evt;
-    sd_pack_command((sd_input_t){1,1,1,SD_SWAP,0},&evt);
+    sd_pack_command((sd_input_t){1,1,1,SD_SWAP,0},0,&evt);
     CHECK(!sd_handle_command(&a,0,&evt));
     CHECK(sd_handle_command(&a,1,&evt));
     CHECK(!sd_handle_command(&a,1,&evt));
@@ -180,6 +292,8 @@ static void test_observation(void)
 int main(void)
 {
     test_lifecycle();
+    test_tables();
+    test_contacts();
     test_wiring();
     test_updates();
     test_observation();

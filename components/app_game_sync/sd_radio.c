@@ -45,6 +45,11 @@ static void after_mutation(sd_radio_t *r)
     }
 }
 
+static bool holding(const sd_radio_t *r)
+{
+    return r->pending && r->command.bytes[4]==SD_GATE && r->command.bytes[5]!=FW_SHUT;
+}
+
 void sd_radio_step(sd_radio_t *r, const snap_link_t *local, uint32_t now)
 {
     const snap_link_t *prev=&r->links[r->side];
@@ -58,7 +63,8 @@ void sd_radio_step(sd_radio_t *r, const snap_link_t *local, uint32_t now)
     sd_state_t *s=&r->peer.game.state;
     r->online=r->mutual && now-r->last_rx<SD_STALE_MS &&
         (s->agent==r->side || now-r->last_state<SD_STALE_MS || r->handing);
-    if (r->pending && (now-r->pending_since>=SD_STALE_MS || !r->online)) r->pending=false;
+    if (r->pending && (!r->online || (!holding(r) && now-r->pending_since>=SD_STALE_MS)))
+        r->pending=false;
     if (s->agent!=r->side) return;
     bool active=r->online && local->calibration==SNAP_CAL_READY &&
                 r->links[1-r->side].calibration==SNAP_CAL_READY;
@@ -66,23 +72,28 @@ void sd_radio_step(sd_radio_t *r, const snap_link_t *local, uint32_t now)
     /* A single "apart" beacon cannot start a round after a radio outage.
        Require fresh evidence throughout the 600 ms release window. */
     if (now-r->last_rx>=3*SD_BEACON_MS) pose.apart=false;
-    uint8_t phase=s->phase, note=s->note;
+    uint8_t phase=s->phase, note=s->note, gate=s->fw.gate, vents=s->vents;
+    bool cool_a=s->fw.cool_ms[0]!=0, cool_b=s->fw.cool_ms[1]!=0;
     bool docked=s->docked, can_snap=s->can_snap;
     sd_step(&r->peer.game,pose,dt);
-    if (phase!=s->phase || note!=s->note || docked!=s->docked || can_snap!=s->can_snap)
+    if (phase!=s->phase || note!=s->note || docked!=s->docked || can_snap!=s->can_snap || vents!=s->vents ||
+        gate!=s->fw.gate || (cool_a && !s->fw.cool_ms[0]) || (cool_b && !s->fw.cool_ms[1]))
         after_mutation(r);
 }
 
 bool sd_radio_input(sd_radio_t *r, uint32_t round, uint8_t op, uint8_t value, uint32_t now)
 {
     const sd_state_t *s=&r->peer.game.state;
-    if (round!=s->round || !r->online || r->pending || r->handing || op>SD_HOME) return false;
+    if (round!=s->round || !r->online || r->handing || op>SD_GATE) return false;
+    /* A release supersedes a press even if its acknowledgement got lost. */
+    if (r->pending && !(op==SD_GATE && r->command.bytes[4]==SD_GATE)) return false;
+    if (op==SD_GATE && (!sd_in_map(s) || r->side==s->agent || value>FW_B)) return false;
     sd_input_t input={round,++r->input_seq,r->side,op,value};
     if (r->side==s->agent) {
         if (!sd_apply(&r->peer.game,input)) return false;
         after_mutation(r);
     } else {
-        sd_pack_command(input,&r->command);
+        sd_pack_command(input,s->fw.epoch,&r->command);
         r->pending_since=now;
         r->pending=true;
         r->urgent=true;
@@ -137,8 +148,13 @@ bool sd_radio_receive(sd_radio_t *r, uint64_t src, uint32_t boot, uint32_t seque
         r->handing=false;
         r->last_state=now;
         if (s->agent==r->side) r->urgent=true;
-        if (r->pending && (s->agent==r->side || r->peer.game.seen[r->side]>=r->input_seq ||
-            s->round!=read32(r->command.bytes+6))) r->pending=false;
+        if (r->pending) {
+            const uint8_t *cmd=r->command.bytes;
+            bool ack=r->peer.game.seen[r->side]>=r->input_seq;
+            bool stale=cmd[4]==SD_GATE && (!sd_in_map(s) || s->fw.epoch!=(cmd[14] | cmd[15]<<8));
+            if (s->agent==r->side || stale || s->round!=read32(cmd+6) ||
+                (ack && (!holding(r) || s->fw.gate!=cmd[5]))) r->pending=false;
+        }
     } else if (p[3]==INPUT && s->agent==r->side) {
         sd_command_t command;
         memcpy(command.bytes,body,sizeof command.bytes);
@@ -151,8 +167,11 @@ bool sd_radio_receive(sd_radio_t *r, uint64_t src, uint32_t boot, uint32_t seque
 size_t sd_radio_transmit(sd_radio_t *r, uint8_t p[SD_AIR_BYTES], uint32_t now)
 {
     const snap_link_t *local=&r->links[r->side];
-    bool due=r->peer.game.state.agent==r->side && now-r->last_publish>=SD_STATE_MS;
-    if (!local->partner_id || (!r->urgent && !due && now-r->last_tx<SD_BEACON_MS)) return 0;
+    const sd_state_t *s=&r->peer.game.state;
+    unsigned publish_ms=s->fw.gate?FW_REFRESH_MS:SD_STATE_MS;
+    unsigned beacon_ms=holding(r)?FW_REFRESH_MS:SD_BEACON_MS;
+    bool due=s->agent==r->side && now-r->last_publish>=publish_ms;
+    if (!local->partner_id || (!r->urgent && !due && now-r->last_tx<beacon_ms)) return 0;
     p[0]='K'; p[1]='G'; p[2]=1; p[3]=POSE;
     write32(p+4,r->partner_boot);
     write32(p+8,local->docked_session);
@@ -164,8 +183,7 @@ size_t sd_radio_transmit(sd_radio_t *r, uint8_t p[SD_AIR_BYTES], uint32_t now)
     p[17]=(uint8_t)local->calibration;
     uint8_t *body=p+SD_AIR_HEADER;
     size_t n=SD_AIR_HEADER;
-    if (r->handing || (r->peer.game.state.agent==r->side &&
-          (r->urgent || now-r->last_publish>=SD_STATE_MS))) {
+    if (r->handing || (s->agent==r->side && (r->urgent || due))) {
         if (!r->handing) sd_publish(&r->peer,&r->handoff);
         p[3]=STATE;
         memcpy(body,r->handoff.bytes,sizeof r->handoff.bytes);

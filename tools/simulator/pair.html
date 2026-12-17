@@ -37,6 +37,8 @@ img{width:200%;height:100%;display:block;max-width:none;pointer-events:none;-web
 .device:after{content:"";width:3px;position:absolute;right:0;top:43%;height:14%;background:#77818b;border-radius:6px}
 .device+ .device:after{left:0;right:auto}
 .docked .device:after{background:var(--mint);box-shadow:0 0 12px var(--mint)}
+/* In the finale, fixed screen order does not describe the physical pose. */
+.pair.finale .device:after{display:none}
 .controls{justify-content:center;gap:10px;margin:30px 0 12px;flex-wrap:wrap}
 .controls button{min-height:45px;font-weight:bold;font-size:15px}
 .controls button.main{background:var(--orange);border-color:#ffc56e;color:#18180f;min-width:174px}
@@ -99,7 +101,11 @@ h1{font-size:17px}.brand{gap:5px}.actions{gap:4px}.actions button{font-size:13px
 </section>
 <div class="controls">
 <button id="join" class="main">模拟吸合</button>
-<button id="joinRight" class="alt" hidden>贴现场端右边</button>
+<button data-contact="21" data-swapped="20" hidden>现场左 · 专家右</button>
+<button data-contact="20" data-swapped="21" hidden>现场右 · 专家左</button>
+<button data-contact="25" data-swapped="26" hidden>现场顶 · 专家底</button>
+<button data-contact="26" data-swapped="25" hidden>现场底 · 专家顶</button>
+<button id="firewall" class="alt">防火墙试玩</button>
 <button id="deal" class="alt" hidden>随机换题</button>
 <button id="example" hidden>教学示例</button>
 <button id="net">模拟断联</button>
@@ -154,6 +160,30 @@ screens.forEach((el,index)=>{
   for(const evt of ['pointerdown','pointermove','pointerup','pointercancel']) el.addEventListener(evt,input);
 });
 window.addEventListener('blur',()=>{if(points.size)clearTouch()});
+// A keyboard finger uses the same two pointer tracks and C gesture recognizer as touch.
+function pressKey(id,x,y){
+  if(points.size>=2 || points.has(id))return false;
+  const track=[...points.values()].some(p=>p.track===0)?1:0;
+  points.set(id,{x,y,track});send();return true;
+}
+window.addEventListener('keydown',e=>{
+  if(e.ctrlKey || e.altKey || e.metaKey || meta.simulation?.paused || !meta.online ||
+     meta.phase!=='play' || meta.mission!==2 || meta.focus!==2)return;
+  const delta={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.code];
+  if(delta){
+    e.preventDefault();
+    const col=meta.pos%5+delta[0],row=Math.floor(meta.pos/5)+delta[1];
+    if(col<0||col>=5||row<0||row>=5)return;
+    if(!e.repeat && pressKey(e.code,480*meta.agent+187+56*col,173+56*row)){
+      points.delete(e.code);send();
+    }
+  } else if(meta.tab===1 && (e.code==='KeyA' || e.code==='KeyB')){
+    e.preventDefault();
+    if(!e.repeat && !points.has('KeyA') && !points.has('KeyB'))
+      pressKey(e.code,480*(1-meta.agent)+(e.code==='KeyA'?140:340),438);
+  }
+});
+window.addEventListener('keyup',e=>{if(points.delete(e.code))send()});
 $('#layout').onclick=()=>{
   const zoom=$('main').classList.toggle('zoom');
   $('#layout').textContent=zoom?'并排':'放大';
@@ -163,21 +193,30 @@ $('#reset').onclick=()=>{clearTouch();control('reset');control('resume')};
 $('#pause').onclick=()=>{clearTouch();control(meta.simulation?.paused?'resume':'pause')};
 $('#net').onclick=()=>{clearTouch();send(23)};
 $('#deal').onclick=()=>shortcut(meta.phase==='play'?40:32);
+$('#firewall').onclick=()=>shortcut(42);
 $('#example').onclick=()=>shortcut(39);
 $('#failure').onclick=()=>shortcut(meta.result===1?35:34);
 for(const b of document.querySelectorAll('nav button'))b.onclick=()=>shortcut(30+Number(b.dataset.scene));
-$('#join').onclick=()=>send(meta.docked?22:meta.phase==='vent'?(meta.agent?20:21):20);
-$('#joinRight').onclick=()=>send(meta.agent?21:20);
+$('#join').onclick=()=>send(meta.docked?22:20);
+const contacts=document.querySelectorAll('[data-contact]');
+for(const b of contacts)b.onclick=()=>send(Number(meta.agent?b.dataset.swapped:b.dataset.contact));
 function show(m){
   meta=m;
   const paused=m.simulation.paused,vent=m.phase==='vent',pair=m.phase==='pair',inAir=!m.docked;
-  $('.pair').classList.toggle('docked',!!m.docked);
+  const finale=vent||(m.phase==='result'&&m.solved===3);
+  $('.pair').classList.toggle('finale',finale);
+  $('.pair').classList.toggle('docked',!!m.docked&&!finale);
   const tab={pair:0,lobby:1,armed:1,play:2,vent:3,result:4}[m.phase];
   for(const b of document.querySelectorAll('nav button'))b.classList.toggle('current',+b.dataset.scene===tab);
-  $('#join').textContent=m.docked?'拉开设备':vent?'贴现场端左边':pair?'模拟吸合':'重新吸合';
-  $('#joinRight').hidden=!vent||!inAir;
-  $('#join').disabled=$('#joinRight').disabled=paused||!m.calibrated||!m.online||(vent&&inAir&&!m.can_snap);
+  $('#join').textContent=m.docked?'拉开设备':pair?'模拟吸合':'重新吸合';
+  $('#join').hidden=vent&&inAir;
+  $('#join').disabled=paused||!m.calibrated||!m.online;
+  for(const b of contacts){
+    b.hidden=!vent||!inAir;
+    b.disabled=paused||!m.online||!m.can_snap;
+  }
   $('#deal').hidden=!m.online||!['pair','play','result'].includes(m.phase);
+  $('#firewall').hidden=!m.online || (m.phase==='play' && m.mission===2) || vent || m.phase==='armed';
   $('#deal').textContent=m.phase==='play'?'换题重开':'随机开局';
   $('#example').hidden=!m.online||(!pair&&m.phase!=='play');
   $('#net').textContent=m.online?'模拟断联':'恢复连接';
@@ -189,13 +228,18 @@ function show(m){
   $('#failure').hidden=m.phase!=='result';
   $('#failure').textContent=m.result===1?'查看失败':'查看成功';
   const hints={
-    pair:'模拟吸合后一起准备，或点「随机开局」直接试玩第一关。',
+    pair:'模拟吸合后一起准备，或点「防火墙试玩」直接进入双人地图。',
     lobby:'分别在两块屏幕点「准备就绪」。现场端可切换任务，任一端可交换角色。',
     armed:m.docked?'点击「拉开设备」开始本局。':'两台设备正在确认分离…',
     play:m.docked?'本局仍在计时。拉开设备后继续解谜。':m.focus?'专家按顺序查表。现场端沿线短划，看到「松手剪断」后松开。已剪断的线不会再次扣分。':'点击现场端的面板开始解谜，专家可在另一块屏幕上标记规则。',
-    vent:m.docked?'先拉开设备。核对当前失误次数后，重新查表。':m.retry_dock?'重查「有失误」列，再选择现场端的对接边。':'现场端报核心颜色和失误次数，专家查表。用下方按钮模拟两台设备吸合。',
+    vent:m.docked?'拉开设备后再对接，保持吸合只判定一次。':!m.can_snap?'正在确认两台设备已分开…':
+      m.retry_dock?'颜色不变。按新的累计失误次数重新查表，再模拟吸合。':'互报核心颜色，各自按搭档颜色和失误次数查表。下方按钮模拟两台设备吸合。',
     result:m.docked?'点击屏幕上的「再来一局」后，拉开设备即可重新开始。':'点击「重新吸合」，然后重试或返回大厅。'
   };
+  if(m.mission===2 && !m.docked && m.phase==='play'){
+    if(!m.focus)hints.play='任选一项开始。四线面板与激光防火墙都完成后，进入磁吸终局。';
+    if(m.focus===2)hints.play='现场端点机器人上下左右的相邻格，或按方向键。专家按住开关或键盘 A、B 开门。过门时先点门格，再点另一侧。';
+  }
   const hint=paused?'模拟已暂停，点「继续」恢复操作。':!m.online?'已模拟断联，点「恢复连接」重新同步。':hints[m.phase];
   if($('#status').textContent!==hint)$('#status').textContent=hint;
 }

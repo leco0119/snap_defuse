@@ -9,11 +9,11 @@ typedef struct {
 } sd_peer_t;
 
 typedef struct {
-    uint8_t bytes[72];
+    uint8_t bytes[80];
 } sd_packet_t;
 
-typedef struct { uint8_t bytes[14]; } sd_command_t;
-void sd_pack_command(sd_input_t input, sd_command_t *wire);
+typedef struct { uint8_t bytes[16]; } sd_command_t;
+void sd_pack_command(sd_input_t input, uint16_t epoch, sd_command_t *wire);
 bool sd_handle_command(sd_peer_t *host, uint8_t source, const sd_command_t *wire);
 bool sd_receive(sd_peer_t *dest, uint8_t source, const sd_packet_t *packet);
 void sd_publish(sd_peer_t *src, sd_packet_t *packet);

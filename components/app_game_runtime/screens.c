@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "paint.h"
+#include "firewall_view.h"
+#include "vent_view.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-static const char *const names[]={"红色","琥珀","紫色"};
-static const ink_t colors[]={0xff4d5d,0xffae26,0xb989ff};
 
 static bool calibrated(const sd_view_t *v)
 {
@@ -117,11 +116,15 @@ static void lobby(panel_t *p,const sd_view_t *v)
     }
     rim(p,31,64,418,249,22,2,p->line,p->panel);
     screw(p,48,81); screw(p,432,81);
-    center(p,240,92,17,p->accent,s->mission?"02  /  限时挑战":"01  /  新手任务");
+    bool firewall=s->mission==SD_FIREWALL;
+    center(p,240,92,17,p->accent,firewall?"03  /  双人协作":s->mission?"02  /  限时挑战":"01  /  新手任务");
     if(p->agent) {
-        rim(p,153,124,174,97,15,4,INK,0x38414c);
-        rim(p,162,132,156,80,9,2,0x5e6a76,0x151d27);
-        for(int i=0;i<3;i++) wire(p,181,148+24*i,118,i==1?-4:5,9,i==0?RED:i==1?CYAN:LEMON);
+        if(firewall) fw_thumbnail(p,240,172);
+        else {
+            rim(p,153,124,174,97,15,4,INK,0x38414c);
+            rim(p,162,132,156,80,9,2,0x5e6a76,0x151d27);
+            for(int i=0;i<3;i++) wire(p,181,148+24*i,118,i==1?-4:5,9,i==0?RED:i==1?CYAN:LEMON);
+        }
         for(int d=-1;d<=1;d+=2) {
             box(p,240+d*160-24,141,48,62,12,p->dark);
             chevron(p,240+d*160,172,d,9,4,p->accent);
@@ -133,8 +136,10 @@ static void lobby(panel_t *p,const sd_view_t *v)
         }
         book(p,240,171);
     }
-    center(p,240,249,29,IVORY,p->agent?(s->mission?"极速接线":"接线初训"):"接线手册");
-    center(p,240,287,17,p->soft,p->agent?(s->mission?"60 秒    /    2 个模块    /    2 次失误":"120 秒    /    2 个模块    /    3 次失误"):
+    center(p,240,249,29,IVORY,firewall?(p->agent?"防火墙突围":"协作支援"):
+           p->agent?(s->mission?"极速接线":"接线初训"):"接线手册");
+    center(p,240,287,17,p->soft,firewall?(p->agent?"150 秒    /    2 个模块    /    3 次失误":"防火墙突围   ·   四线规则与地图"):
+           p->agent?(s->mission?"60 秒    /    2 个模块    /    2 次失误":"120 秒    /    2 个模块    /    3 次失误"):
            (s->mission?"极速接线   ·   三线与四线规则":"接线初训   ·   三线与四线规则"));
     disk(p,156,346,5,other?GREEN:p->soft);
     label(p,173,346,18,other?GREEN:p->soft,other?"搭档已准备就绪":"等待搭档准备");
@@ -181,27 +186,30 @@ static void casing(panel_t *p,const sd_puzzle_t *q,bool lost)
 
 static void deck(panel_t *p,const sd_state_t *s)
 {
-    center(p,240,167,20,IVORY,s->solved?"继续完成另一块面板":"选择接线模块");
+    bool firewall=s->mission==SD_FIREWALL;
+    center(p,240,167,20,IVORY,firewall?(s->solved?"继续完成另一项任务":"选择拆弹模块"):
+           s->solved?"继续完成另一块面板":"选择接线模块");
     for(int i=0;i<2;i++) {
         bool solved=s->solved&(1u<<i);
-        int x=29+217*i,n=3+i;
+        int x=29+217*i,m=sd_wire_panel(s,i+1);
         rim(p,x,200,205,185,17,2,solved?GREEN:p->line,p->panel);
         label(p,x+17,225,18,solved?GREEN:p->accent,i?"02":"01");
         disk(p,x+181,225,5,solved?GREEN:RED);
         glow(p,x+181,225,16,solved?GREEN:RED,80);
-        for(int j=0;j<n;j++) {
+        if(!m) fw_thumbnail(p,x+102,283);
+        else for(int j=0;j<m+2;j++) {
             bool cut=(s->cut[i]&(1u<<j))!=0;
-            cable(p,x+39,259-(i?8:0)+j*22,126,cut?0:j%2?4:-4,8,
-                  insulation[s->puzzle.wires[i][j]],cut?40:0,cut?4:0);
+            cable(p,x+39,259-(m==2?8:0)+j*22,126,cut?0:j%2?4:-4,8,
+                  insulation[s->puzzle.wires[m-1][j]],cut?40:0,cut?4:0);
         }
         if(solved) {
             disk(p,x+181,225,11,GREEN);
             tick(p,x+181,225,7,INK);
         }
-        center(p,x+102,354,22,solved?GREEN:IVORY,solved?"已完成":i?"四线面板":"三线面板");
+        center(p,x+102,354,22,solved?GREEN:IVORY,solved?"已完成":!m?"激光防火墙":m==2?"四线面板":"三线面板");
     }
     if(s->note==SD_IDLE)
-        center(p,240,431,18,p->soft,"点开面板，沿线短划即可剪断");
+        center(p,240,431,18,p->soft,firewall?"点开模块，和搭档一起完成两项任务":"点开面板，沿线短划即可剪断");
 }
 
 static int wire_y(unsigned module,int i) { return module==1 ? 234+64*i : 226+53*i; }
@@ -210,7 +218,8 @@ static void wiring(panel_t *p,const sd_view_t *v)
 {
     const sd_state_t *s=v->s;
     const sd_touch_t *t=v->touch;
-    int n=2+s->focus;
+    unsigned panel=sd_wire_panel(s,s->focus);
+    int n=2+panel;
     bool done=s->note==SD_SOLVED;
     bool wrong=s->note==SD_WRONG_WIRE || s->phase==SD_RESULT;
     ink_t signal=done?GREEN:wrong?RED:p->accent;
@@ -236,11 +245,11 @@ static void wiring(panel_t *p,const sd_view_t *v)
     rim(p,25,198,430,215,17,2,done||wrong?signal:p->line,done?0x19382d:p->panel);
     bool dragging=false;
     for(int i=0;i<n;i++) {
-        int y=wire_y(s->focus,i);
+        int y=wire_y(panel,i);
         bool cut=(s->cut[s->focus-1]&(1u<<i))!=0;
         bool hot=t->down && !t->cancelled && !done && !cut && t->rows==(1u<<i);
         bool chosen=(done||wrong) && s->last_wire==i+1;
-        unsigned color=s->puzzle.wires[s->focus-1][i];
+        unsigned color=s->puzzle.wires[panel-1][i];
         ink_t c=insulation[color];
         if(chosen || hot)
             box(p,33,y-23,414,46,10,hot?0x50402a:done?0x29583d:0x57212c);
@@ -303,17 +312,23 @@ static int rule_height(unsigned tab) { return tab?52:63; }
 
 static void manual(panel_t *p,const sd_view_t *v)
 {
-    int tab=(int)v->touch->tab;
+    bool firewall=v->s->mission==SD_FIREWALL;
+    int selected_tab=(int)v->touch->tab;
+    bool invite=sd_in_map(v->s) && !selected_tab && !v->lost;
     for(int i=0;i<2;i++) {
         int x=28+216*i;
-        rim(p,x,54,208,53,12,2,i==tab?MINT:p->line,i==tab?MINT:p->panel);
-        center(p,x+104,80,21,i==tab?INK:WHITE,i?"四线规则":"三线规则");
+        bool active=i==selected_tab;
+        rim(p,x,54,208,53,12,2,active?MINT:p->line,active?MINT:p->panel);
+        center(p,x+104,80,21,active?INK:WHITE,firewall?(i?"防火墙":"四线规则"):i?"四线规则":"三线规则");
     }
+    if(firewall && selected_tab) { fw_blueprint(p,v); return; }
+    if(invite) { disk(p,416,80,5,MINT); glow(p,416,80,18,MINT,140); }
+    int tab=firewall?1:selected_tab;
     label(p,35,127,17,p->soft,"从上往下，选首条符合的规则");
     right(p,445,127,16,p->accent,"点按标记");
     for(int i=0;i<rule_count(tab);i++) {
         int top=rule_top(tab,i),h=rule_height(tab),y=top+h/2;
-        bool selected=v->touch->bookmark[tab]==(unsigned)i+1;
+        bool selected=v->touch->bookmark[selected_tab]==(unsigned)i+1;
         rim(p,26,top,428,h,11,selected?2:1,selected?MINT:p->line,selected?0x10494b:p->panel);
         disk(p,51,y,15,selected?MINT:p->line);
         if(selected) tick(p,51,y,9,INK);
@@ -329,125 +344,15 @@ static void manual(panel_t *p,const sd_view_t *v)
         block(p,320,y-13,1,26,selected?TEAL:p->line);
         center(p,386,y,19,MINT,text->action);
     }
-    if(!v->lost && (v->s->note==SD_IDLE || v->s->note==SD_SOLVED))
+    if(invite) center(p,240,442,17,MINT,"搭档已进地图，点「防火墙」查看图纸");
+    else if(!v->lost && (v->s->note==SD_IDLE || v->s->note==SD_SOLVED))
         center(p,240,442,17,p->soft,tab?"编号在现场端顶部，请搭档报出最后一位":"请搭档从上到下报出颜色");
-}
-
-/* Both silhouettes are neutral so the animation never suggests a solution. */
-static void docking(panel_t *p,bool pull)
-{
-    int t=(int)(p->now%1800);
-    int progress=lo(100,hi(0,(t-200)/9));
-    if(t>1500) progress=(1800-t)/3;
-    if(pull) progress=100-progress;
-    int shift=42*(100-progress)/100;
-    int y=291;
-    for(int d=-1;d<=1;d+=2) {
-        int x=240+d*(57+shift);
-        rim(p,x-56,y-55,112,114,24,3,INK,0x405061);
-        rim(p,x-54,y-54,108,106,22,3,0x96a5b3,0x243041);
-        rim(p,x-45,y-45,90,88,16,3,INK,0x0c1523);
-        for(int k=-1;k<=1;k+=2) {
-            block(p,x-d*52-3,y+k*23-10,6,20,p->accent);
-            box(p,x+k*16-4,y-13,8,17,4,IVORY);
-        }
-        block(p,x-13,y-39,26,3,p->line);
-        line(p,x-6,y+11,x,y+15,3,IVORY);
-        line(p,x,y+15,x+6,y+11,3,IVORY);
-        for(int i=0;i<2;i++) chevron(p,x+d*(74+15*i),y,pull?d:-d,10,5,
-                                         i?mix(INK,p->accent,136):p->accent);
-    }
-    if(shift<=2) {
-        glow(p,240,y,35,LEMON,144);
-        spark(p,240,y,17,IVORY);
-    }
-}
-
-static void vent(panel_t *p,const sd_view_t *v)
-{
-    const sd_state_t *s=v->s;
-    bool pull=!s->can_snap;
-    if(p->agent) {
-        hud(p,s);
-        char desc[64];
-        snprintf(desc,sizeof desc,"%s核心    /    失误 %u 次",names[s->color],s->strikes);
-        ink_t c=colors[s->color];
-        int x=(SD_WIDTH-measure(desc,25)-40)/2;
-        glow(p,x+13,170,24,c,100);
-        disk(p,x+13,170,13,c);
-        bolt(p,x+13,170,9,INK);
-        label(p,x+40,170,25,IVORY,desc);
-        center(p,240,206,17,p->soft,"把颜色和失误次数报给搭档");
-        docking(p,pull);
-        if(!pull) {
-            center(p,240,390,24,IVORY,"移动两台设备，让侧边吸合");
-            center(p,240,430,18,p->accent,s->retry_dock?"请搭档重查「有失误」列":"保持同向，按搭档说的左边或右边贴合");
-        }
-    } else {
-        center(p,240,81,26,IVORY,"终局对接表");
-        center(p,240,116,17,p->soft,"先问核心颜色和失误次数");
-        int cx[3]={106,240,374};
-        if(s->retry_dock) box(p,310,135,128,34,9,AMBER);
-        for(int i=0;i<3;i++) center(p,cx[i],152,18,i==2 && s->retry_dock?INK:p->soft,
-                                      i==0?"核心":i==1?"零失误":"有失误");
-        for(int i=0;i<3;i++) {
-            int y=208+i*68;
-            rim(p,35,y-29,410,59,12,1,p->line,p->panel);
-            disk(p,68,y,10,colors[i]);
-            label(p,87,y,20,WHITE,names[i]);
-            for(int j=1;j<3;j++) {
-                bool left=sd_target(i,j-1)==SNAP_EDGE_LEFT;
-                bool marked=v->touch->mark==(unsigned)(10+i*2+j) && v->touch->mark_strikes==s->strikes;
-                ink_t fg=marked?INK:p->accent;
-                if(marked) box(p,cx[j]-59,y-24,118,48,9,p->accent);
-                int d=left?-1:1;
-                chevron(p,cx[j]+d*32,y,d,7,3,fg);
-                center(p,cx[j]-d*6,y,20,fg,left?"左边":"右边");
-            }
-        }
-        if(!pull) {
-            center(p,240,404,19,s->retry_dock?AMBER:IVORY,
-                   s->retry_dock?"方向有误，重查「有失误」列":"告诉搭档，用现场端的哪一边吸合");
-            center(p,240,436,17,p->soft,"两台保持同向，左右相对吸合");
-        }
-    }
-    if(pull) {
-        rim(p,29,378,422,76,12,2,s->retry_dock?RED:AMBER,s->retry_dock?0x401d2b:0x402a18);
-        center(p,240,401,20,IVORY,s->docked?(s->retry_dock?"方向有误，请拉开两台设备":"请先拉开两台设备"):"保持分开，正在确认");
-        center(p,240,432,17,LEMON,s->retry_dock?"失误已增加，重查「有失误」列":"等出现吸合提示再对接");
-    }
 }
 
 static void time_string(char *buf,size_t len,uint32_t ms)
 {
     snprintf(buf,len,"%02u:%02u.%02u",(unsigned)(ms/60000),
              (unsigned)(ms/1000)%60,(unsigned)(ms/10)%100);
-}
-
-static void transfer(panel_t *p,const sd_view_t *v)
-{
-    int k=lo(1100,1100-(int)v->s->note_ms+(int)v->snapshot_age), d=seam_direction(v);
-    int energy=hi(0,lo(480,(k-100)*480/900));
-    int reach=p->agent?lo(240,energy):hi(0,energy-240);
-    center(p,240,102,31,IVORY,p->agent?"核心放电":"能量接收");
-    core(p,240,243,CYAN);
-    int head=p->agent?240+reach*d:240+(240-reach)*d;
-    int start=p->agent?240:240+240*d;
-    int lx=start,ly=243;
-    for(int i=1;i<=15;i++) {
-        int x=start+(head-start)*i/15;
-        int offset=i<15?(int)((k/48*31+i*17)%21)-10:0;
-        int y=243+offset;
-        if(reach) {
-            line(p,lx,ly,x,y,18,0x087bb3);
-            line(p,lx,ly,x,y,10,CYAN);
-            line(p,lx,ly,x,y,4,WHITE);
-        }
-        lx=x;ly=y;
-    }
-    if(reach) {glow(p,head,243,85,CYAN,203);spark(p,head,243,24,WHITE);}
-    box(p,100,392,280,8,4,p->line);
-    box(p,100,392,280*energy/480,8,4,CYAN);
 }
 
 static void review(panel_t *p,const sd_state_t *s)
@@ -458,12 +363,15 @@ static void review(panel_t *p,const sd_state_t *s)
     if(!module || (s->solved&(1u<<(module-1)))) module=(s->solved&1)?2:1;
     char title[64];
     if(at_vent) {
-        unsigned errors=failed?s->strikes-1:s->strikes;
-        snprintf(title,sizeof title,"%s核心   /   %s",names[s->color],errors?"有失误":"零失误");
-        center(p,240,273,18,RED,failed?"终局方向错误":"终局超时");
-        center(p,240,311,19,IVORY,title);
-        center(p,240,348,20,MINT,sd_target(s->color,errors)==SNAP_EDGE_LEFT?
-               "应贴现场端左边":"应贴现场端右边");
+        vent_review(p,s);
+        return;
+    }
+    module=sd_wire_panel(s,module);
+    if(!module) {
+        bool laser=s->fw.last_hit==SD_HIT_LASER;
+        center(p,240,269,18,RED,!failed?"防火墙超时":laser?"碰到激光":"撞上隐藏墙");
+        center(p,240,308,19,IVORY,laser?"现场端看红光，专家端看墙":"先说清机器人和闸门的相对位置");
+        center(p,240,347,19,MINT,laser?"等红光离开后再穿过巡逻区":"走出门格后再松手");
         return;
     }
     sd_choice_t choice=sd_choice(&s->puzzle,module);
@@ -483,7 +391,6 @@ static void result(panel_t *p,const sd_view_t *v)
 {
     const sd_state_t *s=v->s;
     bool win=s->result==SD_CLEAR;
-    if(win && s->note_ms && s->docked) { transfer(p,v);return; }
     ink_t c=win?GREEN:RED;
     char time[28];
     time_string(time,sizeof time,s->elapsed);
@@ -506,7 +413,8 @@ static void result(panel_t *p,const sd_view_t *v)
         center(p,240,354,20,IVORY,summary);
     } else {
         center(p,240,win?93:79,win?31:26,IVORY,win?"任务复盘":s->result==SD_TIMEOUT?"超时复盘":"失误复盘");
-        const char *const title[]={"三线面板","四线面板","磁吸对接"};
+        bool firewall=s->mission==SD_FIREWALL;
+        const char *const title[]={firewall?"四线面板":"三线面板",firewall?"激光防火墙":"四线面板","磁吸对接"};
         for(int i=0;i<3;i++) {
             int y=win?145+i*61:119+i*44;
             bool done=i==2?win:(s->solved&(1u<<i))!=0;
@@ -543,6 +451,8 @@ void sd_render_view(uint16_t *fb,size_t stride,const sd_view_t *v)
     bool show_cut=agent && s->focus && s->note_ms &&
         ((s->phase==SD_VENT && s->note==SD_SOLVED) ||
          (s->phase==SD_RESULT && s->result==SD_STRIKES));
+    bool map=(s->phase==SD_PLAY || show_cut) && s->mission==SD_FIREWALL &&
+        (agent?s->focus==2:v->touch->tab==1);
     switch(show_cut?SD_PLAY:s->phase) {
         case SD_PAIR: pair_screen(p,v); break;
         case SD_LOBBY: case SD_ARMED: lobby(p,v); break;
@@ -550,53 +460,65 @@ void sd_render_view(uint16_t *fb,size_t stride,const sd_view_t *v)
             if(agent) {
                 casing(p,&s->puzzle,v->lost);
                 hud(p,s);
-                if(s->focus) wiring(p,v); else deck(p,s);
+                if(map) fw_field(p,v);
+                else if(s->focus) wiring(p,v); else deck(p,s);
             } else {
-                header(p,v,"接线手册");
+                header(p,v,s->mission==SD_FIREWALL?"协作支援":"接线手册");
                 manual(p,v);
             }
             break;
         case SD_VENT: header(p,v,"磁吸放电"); vent(p,v); break;
-        case SD_RESULT: header(p,v,"行动结束"); result(p,v); break;
+        case SD_RESULT:
+            if(s->result==SD_CLEAR && s->note_ms) {
+                header(p,v,"磁吸放电");
+                vent(p,v);
+            } else {
+                header(p,v,"行动结束");
+                result(p,v);
+            }
+            break;
     }
     const char *notice=NULL;
     if(v->lost) notice="连接中断，等待搭档";
     else if(s->note==SD_WRONG_WIRE && !agent) notice="接线错误，请重新核对";
     else if(s->note==SD_EARLY) notice="还有模块未完成，请分开";
-    if(notice) {
+    if(notice && !map && !(sd_in_map(s) && !agent && !v->lost)) {
         /* Use the footer, leaving all wire rows and the expert's table readable. */
-        int y=(s->phase==SD_PLAY || show_cut)?418:379;
-        int h=(s->phase==SD_PLAY || show_cut)?41:74;
+        bool footer=s->phase==SD_PLAY || show_cut || s->phase==SD_VENT;
+        int y=footer?418:379;
+        int h=footer?41:74;
         box(p,25,y-2,430,h+5,10,p->dark);
         rim(p,29,y,422,h,12,2,RED,0x401d2b);
         center(p,240,y+h/2,19,IVORY,notice);
     }
 }
 
-/* The scene and puzzle are immutable for a given round and seed. Exclude
-   time counters, which change every tick but are invisible to the expert. */
+/* Test the non-clock parts before choosing a partial HUD update. */
 static bool same_scene(const sd_view_t *v,const sd_view_t *old)
 {
     const sd_state_t *a=v->s,*b=old->s;
     return v->device==old->device && v->lost==old->lost &&
         a->phase==b->phase && a->agent==b->agent && a->round==b->round &&
-        a->seed==b->seed && a->mission==b->mission && a->solved==b->solved &&
+        a->seed==b->seed && a->mission==b->mission && a->solved==b->solved && a->vents==b->vents &&
         a->strikes==b->strikes && a->focus==b->focus && a->note==b->note &&
         a->last_wire==b->last_wire && a->cut[0]==b->cut[0] && a->cut[1]==b->cut[1] &&
         a->retry_dock==b->retry_dock && a->can_snap==b->can_snap && a->docked==b->docked &&
-        memcmp(v->touch,old->touch,sizeof *v->touch)==0;
+        memcmp(v->touch,old->touch,sizeof *v->touch)==0 && fw_same_view(v,old);
 }
 
 sd_draw_t sd_render_update(uint16_t *fb,size_t stride,const sd_view_t *v,const sd_view_t *previous)
 {
     const sd_state_t *s=v->s;
     if(previous && (s->phase==SD_PLAY || s->phase==SD_VENT) && same_scene(v,previous)) {
-        if(s->agent!=v->device) return SD_DRAW_NONE;
-        if(s->phase==SD_PLAY && s->note!=SD_SOLVED && s->note!=SD_WRONG_WIRE) {
-            if((s->remaining+99)/100==(previous->s->remaining+99)/100) return SD_DRAW_NONE;
+        if(s->phase==SD_PLAY && s->agent!=v->device) return SD_DRAW_NONE;
+        if((s->phase==SD_PLAY && s->note!=SD_SOLVED && s->note!=SD_WRONG_WIRE) ||
+           (s->phase==SD_VENT && s->can_snap && s->note!=SD_SOLVED)) {
+            uint32_t ms=s->phase==SD_VENT?vent_ms(v):s->remaining;
+            uint32_t old=s->phase==SD_VENT?vent_ms(previous):previous->s->remaining;
+            if((ms+99)/100==(old+99)/100) return SD_DRAW_NONE;
             panel_t panel={.fb=fb,.pitch=(int)stride};
             block(&panel,SD_CLOCK_X,SD_CLOCK_Y,SD_CLOCK_W,SD_CLOCK_H,0x080f16);
-            timer(&panel,46,73,s->remaining,23,RED);
+            timer(&panel,46,73,ms,23,RED);
             return SD_DRAW_CLOCK;
         }
     }
@@ -611,6 +533,15 @@ static bool inside(int x,int y,int x0,int y0,int w,int h)
 
 enum { CUT_TRAVEL=36, CUT_START_BAND=28, CUT_HOLD_BAND=30 };
 
+/* Only geometry belongs here. Let the game resolve hidden walls, gates and lasers. */
+static int map_direction(int from,int to)
+{
+    int dx=to%FW_SIDE-from%FW_SIDE,dy=to/FW_SIDE-from/FW_SIDE;
+    if(abs(dx)+abs(dy)!=1) return -1;
+    if(dx) return dx>0?FW_RIGHT:FW_LEFT;
+    return dy>0?FW_DOWN:FW_UP;
+}
+
 static uint8_t rows_at(unsigned module,int y,int band)
 {
     uint8_t mask=0;
@@ -622,33 +553,68 @@ static uint8_t rows_at(unsigned module,int y,int band)
 int sd_gesture(sd_touch_t *t,const sd_state_t *s,bool agent,int x,int y,bool down,uint8_t *value)
 {
     t->x=x; t->y=y;
-    bool panel=s->phase==SD_PLAY && agent && s->focus;
-    if(down && !t->down) {
+    unsigned panel=s->phase==SD_PLAY && agent?sd_wire_panel(s,s->focus):0;
+    bool map=s->phase==SD_PLAY && s->mission==SD_FIREWALL && (agent?s->focus==2:t->tab==1);
+    bool press=down && !t->down;
+    if(press) {
         t->start_x=x;
         t->start_y=y;
         t->down_phase=s->phase;
         t->down_focus=s->focus;
+        t->start_pos=s->fw.pos;
+        t->start_strikes=s->strikes;
         t->cancelled=false;
         t->armed=false;
         t->rows=0;
         if(panel && inside(x,y,80,198,320,215) && s->note!=SD_SOLVED)
-            t->rows=rows_at(s->focus,y,CUT_START_BAND);
+            t->rows=rows_at(panel,y,CUT_START_BAND);
     }
     bool release=t->down && !down;
     t->down=down;
     int dx=abs(x-t->start_x),dy=abs(y-t->start_y);
     if(t->down_phase!=s->phase || (agent && t->down_focus!=s->focus) ||
        !inside(x,y,0,0,480,480)) t->cancelled=true;
+    if(t->held) {
+        if(!down || !map || !sd_in_map(s) || t->cancelled || fw_button_at(x,y)!=t->held) {
+            t->held=0;
+            t->cancelled=true;
+            *value=FW_SHUT;
+            return SD_GATE;
+        }
+        return -1;
+    }
+    if(map && !agent && press && sd_in_map(s)) {
+        unsigned gate=fw_button_at(x,y);
+        if(gate && !s->fw.gate && !s->fw.cool_ms[gate-1]) {
+            *value=t->held=(uint8_t)gate;
+            return SD_GATE;
+        }
+    }
+    unsigned start=map?fw_cell_at(agent,t->start_x,t->start_y):FW_NO_CELL;
+    if(start!=FW_NO_CELL) {
+        unsigned cell=fw_cell_at(agent,x,y);
+        if(cell==FW_NO_CELL || (agent && cell!=start)) t->cancelled=true;
+        if(!agent) {
+            if(release && !t->cancelled) t->pin=t->pin==cell+1?0:(uint8_t)(cell+1);
+            return -1;
+        }
+        int direction=map_direction(t->start_pos,start);
+        t->armed=!t->cancelled && direction>=0 && sd_in_map(s) &&
+                 t->start_pos==s->fw.pos && t->start_strikes==s->strikes;
+        if(!release || !t->armed) return -1;
+        *value=(uint8_t)direction;
+        return SD_MOVE;
+    }
     if(panel && t->rows) {
         /* A boundary start may settle into either row, never switch rows.
            A swipe may leave the wire horizontally but not hit its neighbour. */
-        t->rows&=rows_at(s->focus,y,CUT_HOLD_BAND);
+        t->rows&=rows_at(panel,y,CUT_HOLD_BAND);
         if(!t->rows) t->cancelled=true;
         bool single=t->rows && !(t->rows&(t->rows-1));
         if(single && (s->cut[s->focus-1]&t->rows)) t->cancelled=true;
         t->armed=!t->cancelled && single && dx>=CUT_TRAVEL && dx>=2*dy;
         if(!release || !t->armed) return -1;
-        for(int i=0;i<s->focus+2;i++) if(t->rows==(1u<<i)) {
+        for(unsigned i=0;i<panel+2;i++) if(t->rows==(1u<<i)) {
             *value=(uint8_t)(i+1);
             return SD_SWIPE;
         }
@@ -664,7 +630,10 @@ int sd_gesture(sd_touch_t *t,const sd_state_t *s,bool agent,int x,int y,bool dow
                 *value=!(s->ready&(1u<<(agent?s->agent:1-s->agent)));
                 return SD_READY;
             }
-            if(agent && (inside(x,y,44,137,72,74)||inside(x,y,364,137,72,74))) return SD_MISSION;
+            if(agent && (inside(x,y,44,137,72,74)||inside(x,y,364,137,72,74))) {
+                *value=x<240;
+                return SD_MISSION;
+            }
             break;
         case SD_ARMED:
             if(inside(x,y,128,383,224,59)) { *value=0;return SD_READY; }
@@ -677,21 +646,16 @@ int sd_gesture(sd_touch_t *t,const sd_state_t *s,bool agent,int x,int y,bool dow
                 }
             } else {
                 for(int i=0;i<2;i++) if(inside(x,y,28+216*i,54,208,53)) t->tab=i;
-                for(int i=0;i<rule_count(t->tab);i++) {
-                    if(!inside(x,y,26,rule_top(t->tab,i),428,rule_height(t->tab))) continue;
+                if(s->mission==SD_FIREWALL && t->tab) break;
+                unsigned rules_tab=s->mission==SD_FIREWALL?1:t->tab;
+                for(int i=0;i<rule_count(rules_tab);i++) {
+                    if(!inside(x,y,26,rule_top(rules_tab,i),428,rule_height(rules_tab))) continue;
                     unsigned *mark=&t->bookmark[t->tab];
                     *mark=*mark==(unsigned)i+1?0:(unsigned)i+1;
                 }
             }
             break;
-        case SD_VENT:
-            if(!agent) for(int i=0;i<3;i++) for(int j=1;j<=2;j++)
-                if(inside(x,y,44+134*j,179+i*68,124,59)) {
-                    unsigned mark=10+i*2+j;
-                    t->mark=(t->mark==mark && t->mark_strikes==s->strikes)?0:mark;
-                    t->mark_strikes=s->strikes;
-                }
-            break;
+        case SD_VENT: break; /* Both tables are read-only. */
         case SD_RESULT:
             if(s->note_ms || !s->docked) return -1;
             if(inside(x,y,39,387,167,58)) return SD_HOME;

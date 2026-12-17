@@ -27,7 +27,7 @@ def run(game):
         if snap["online"]:
             assert snap["replica"][0] == snap["replica"][1]
         checks.append({k:snap[k] for k in ("phase","tick","agent","round","ms","solved","errors","result",
-                                            "seed","focus","tab","marks","note","state_hash")})
+                                            "seed","focus","tab","marks","note","vents","cores","state_hash")})
         return snap
     def save(name):
         (output/(name+".png")).write_bytes(game.frame())
@@ -111,11 +111,30 @@ def run(game):
     step(14)
     save("03-last-cut")
     step(15)
-    s=state("vent",can_snap=1,focus=0)
+    state("vent",can_snap=1,focus=0,vents=0,cores=[2,1])
     save("04-vent")
+    # Touch both the old marking area and the new grid on each device.
+    def tables():
+        return tuple(pixels(i)[256*960:403*960] for i in (0,1))
+    before=tables()
+    for x in (205, 780):
+        touch(x,325)
+        touch(x,377)
+    assert tables()==before
     step(90)
-    action(20 if s["color"]==1 else 21)
-    state("result",result=1,errors=0)
+    action(21)  # Tutorial: field left to expert right.
+    state("vent",vents=1,docked=1,can_snap=0,errors=0,cores=[-1,-1],poses=[4,2])
+    step(30)
+    save("04-half")
+    action(22)
+    step(14)
+    state("vent",vents=1,docked=0,can_snap=0)
+    step(10)
+    state("vent",vents=1,cores=[0,2],can_snap=1)
+    save("04-second")
+    step(60)
+    action(25)  # Field top to expert bottom.
+    state("result",result=1,errors=0,vents=2,poses=[1,3])
     step(18)
     save("05-transfer")
     step(36)
@@ -124,7 +143,7 @@ def run(game):
     (output/"walkthrough.json").write_text(json.dumps(replay,indent=2)+"\n",encoding="utf-8")
     print("walkthrough frames",game.frames)
     touch(339,417)
-    state("armed",round=2,solved=0,seed=3509027198,marks=[0,0])
+    state("armed",round=2,solved=0,seed=3509027198,marks=[0,0],vents=0)
     touch(237,417)
     state("lobby",ready=2)
     touch(120,417)
@@ -163,10 +182,34 @@ def run(game):
     state(errors=1)
     action(22)
     step(20)
-    s=state(can_snap=1,retry_dock=1)
+    state(can_snap=1,retry_dock=1,seed=847113568,vents=0)
     save("04-recheck")
-    action(21 if s["color"]==1 else 20)
-    state("result",result=1,errors=1)
+    action(20)
+    state("vent",vents=1,retry_dock=0)
+    action(22)
+    step(20)
+    # Retain the first strike in the second table. A second miss changes
+    # only the count, never the rows, colors or earned half charge.
+    second=state("vent",vents=1,can_snap=1,errors=1)
+    before=tables()
+    action(26)
+    step(57)
+    state("vent",vents=1,can_snap=0,errors=2,retry_dock=1)
+    save("04-second-wrong")
+    action(22)
+    step(6)
+    action(23)
+    step(30)
+    state("vent",online=0,vents=1,can_snap=0)
+    action(23)
+    step(12)
+    state("vent",can_snap=0)
+    step(10)
+    state("vent",errors=2,vents=1,cores=second["cores"],can_snap=1)
+    assert tables()==before
+    save("04-second-recheck")
+    action(26)
+    state("result",result=1,errors=2,vents=2)
     action(39)
     state("play",seed=1499,tab=0,focus=1)
     # A diagonal gesture crossing another row and returning must not become a swipe.
@@ -226,9 +269,13 @@ def run(game):
     touch(810,80)
     touch(605,335)
     touch(115,385,358)
-    s=state("vent",solved=3,errors=1)
-    action(21 if s["color"]==1 else 20)
-    state("result",result=1,errors=1)
+    state("vent",solved=3,errors=1,vents=0)
+    action(20)
+    state("vent",vents=1,errors=1)
+    action(22)
+    step(20)
+    action(25)
+    state("result",result=1,errors=1,vents=2)
     action(39)
     touch(73,169)
     touch(350,280)
@@ -243,11 +290,11 @@ def run(game):
     # different seed, so start this repeatable series from the tutorial.
     action(39)
     seen=set()
-    # Triples are seed, 3-wire row, 4-wire row, derived independently for these fixtures.
-    for i,(seed,a,b) in enumerate([
-        (3509027198,3,4),(1045871301,2,1),(847113568,2,4),
-        (667435327,3,1),(1790991762,2,4),(1891491785,2,4),
-        (2011063956,3,4),(4094501091,3,1),(308220134,3,2)
+    # Fixed UI inputs: seed, two wire rows and two physical contacts.
+    for i,(seed,a,b,first,second) in enumerate([
+        (3509027198,3,4,21,26),(1045871301,2,1,26,21),(847113568,2,4,21,26),
+        (667435327,3,1,25,21),(1790991762,2,4,21,26),(1891491785,2,4,25,21),
+        (2011063956,3,4,21,25),(4094501091,3,1,20,25),(308220134,3,2,20,26)
     ]):
         action(32)
         state("play",seed=seed,focus=1,solved=0,errors=0,ms=119967)
@@ -263,9 +310,13 @@ def run(game):
         assert pixels(1)==manual_four
         if i==8: save("03-even")
         touch(110,226+(b-1)*53,355)
-        s=state("vent",solved=3,errors=0)
-        action(20 if s["color"]==1 else 21)
-        state("result",result=1,errors=0)
+        state("vent",solved=3,errors=0,vents=0)
+        action(first)
+        state("vent",vents=1,can_snap=0)
+        action(22)
+        step(20)
+        action(second)
+        state("result",result=1,errors=0,vents=2)
     # Verify the alternative role and short challenge also keep their settings on a redeal.
     action(31)
     touch(124,410)
@@ -328,6 +379,50 @@ def run(game):
     action(35)
     state("result",result=3)
     save("05-failure")
+
+    # Replay the tutorial with one wrong second contact, then repeat it on
+    # Rush, where a second miss must end the round instead of adding a column.
+    for rush in (False, True):
+        action(38)
+        step(36)
+        action(20)
+        if rush:
+            touch(399,171)
+        touch(350,409)
+        touch(800,409)
+        action(22)
+        step(20)
+        state("play",mission=int(rush),seed=1499,vents=0)
+        touch(125,280)
+        touch(128,298,343)
+        step(30)
+        touch(355,280)
+        touch(128,332,343)
+        step(30)
+        state("vent",cores=[2,1],errors=0,vents=0,can_snap=1)
+        action(21)
+        step(22)
+        state("vent",vents=1,can_snap=0)
+        action(22)
+        step(23)
+        state("vent",cores=[0,2],errors=0,vents=1,can_snap=1)
+        before=tables()
+        action(20)  # The previous axis cannot complete the next contact.
+        step(60)
+        state("vent",vents=1,errors=1,docked=1,can_snap=0)
+        if not rush:
+            save("04-tutorial-miss")
+        action(22)
+        step(22)
+        state("vent",cores=[0,2],errors=1,vents=1,can_snap=1)
+        assert tables()==before
+        save("04-rush" if rush else "04-tutorial-recheck")
+        action(25 if rush else 26)
+        if rush:
+            state("result",result=3,vents=1,errors=2)
+            save("05-rush-review")
+        else:
+            state("result",result=1,vents=2,errors=1)
     action(30)
     state("pair")
     (output/"checks.json").write_text(json.dumps(checks,indent=2))

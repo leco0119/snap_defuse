@@ -50,14 +50,21 @@ with (base / "timeline.csv").open(encoding="utf-8-sig") as src, (base / "gesture
         if k != "SDTOUCH" or "from" not in data or s["role"] != "A" or s["phase"] != "play" or s["focus"] == "0":
             continue
         (x, y), (u, v) = [map(int, data[key].split(",")) for key in ("from", "to")]
-        if x < 80 or x >= 400 or y < 198 or y >= 413:
+        move = data.get("op") == "8"
+        if not move and (x < 80 or x >= 400 or y < 198 or y >= 413):
             continue
         op = inputs.get(dev, {})
         key = (s["round"], s["focus"])
         used = masks.setdefault(key, set())
         bits = int(data.get("rows", "0"))
         row = bits.bit_length() if bits and not bits & (bits - 1) else 0
-        if data.get("op") == "5":
+        if (move or data.get("op") == "5") and (op.get("op") != data["op"] or
+                not {"accepted", "value"} <= op.keys()):
+            outcome = "missing_input"
+        elif move:
+            direction = ("up", "right", "down", "left")[int(op["value"])]
+            outcome = "move_" + direction if op["accepted"] == "1" else "rejected"
+        elif data.get("op") == "5":
             row = int(op["value"])
             outcome = "submitted" if op["accepted"] == "1" else "rejected"
             if outcome == "submitted":

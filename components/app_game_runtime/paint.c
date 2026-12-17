@@ -106,6 +106,13 @@ void glow(panel_t *p,int x,int y,int r,ink_t c,unsigned intensity)
 
 typedef struct { unsigned ch,off; int x,y,w,h,advance; } glyph_t;
 #include "../../build-host/type.inc"
+
+/* Glyph offsets count pixels in the original, unpadded coverage stream. */
+static inline unsigned glyph_alpha(unsigned pixel_index)
+{
+    return glyph_blocks[glyph_block_ids[pixel_index >> 2]][pixel_index & 3u];
+}
+
 static const glyph_t *next_char(const char **s)
 {
     const unsigned char *d=(const unsigned char *)*s;
@@ -137,16 +144,15 @@ static void string_draw(panel_t *p,int x,int y,int size,ink_t c,const char *s,in
         const glyph_t *g=next_char(&s);
         int w=(g->w*size+20)/40,h=(g->h*size+20)/40;
         int l=x+(g->x*size)/40,top=y+g->y*size/40;
-        const uint8_t *bitmap=coverage+g->off;
         for(int j=0;j<h;j++) {
             int v=hi(0,((2*j+1)*g->h*128)/h-128),dy=v&255;
-            int a=(v>>8)*g->w,b=lo((v>>8)+1,g->h-1)*g->w;
+            unsigned a=g->off+(v>>8)*g->w,b=g->off+lo((v>>8)+1,g->h-1)*g->w;
             int slant=(y-top-j)*skew/100;
             for(int i=0;i<w;i++) {
                 int u=hi(0,((2*i+1)*g->w*128)/w-128),dx=u&255;
                 int m=u>>8,n=lo(m+1,g->w-1);
-                int r1=bitmap[a+m]*(256-dx)+bitmap[a+n]*dx;
-                int r2=bitmap[b+m]*(256-dx)+bitmap[b+n]*dx;
+                int r1=glyph_alpha(a+m)*(256-dx)+glyph_alpha(a+n)*dx;
+                int r2=glyph_alpha(b+m)*(256-dx)+glyph_alpha(b+n)*dx;
                 int opacity=(r1*(256-dy)+r2*dy)>>16;
                 if(opacity) pixel(p,l+i+slant,top+j,c,opacity);
             }

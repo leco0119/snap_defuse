@@ -26,7 +26,7 @@ static void check_views(void)
         counts[mode]++;
         if (mode==SD_DRAW_FULL) memcpy(front[id],draw,sizeof draw);
         if (mode==SD_DRAW_CLOCK) {
-            CHECK(id==pair.authority);
+            CHECK(id==pair.authority || v.s->phase==SD_VENT);
             for(int y=SD_CLOCK_Y;y<SD_CLOCK_Y+SD_CLOCK_H;y++) {
                 int i=y*SD_WIDTH+SD_CLOCK_X;
                 memcpy(front[id]+i,draw+i,SD_CLOCK_W*sizeof *draw);
@@ -65,8 +65,29 @@ static void swipe(int x,int y,int to)
     frames(1);
 }
 
+static void map_taps(void)
+{
+    sd_state_t s={.phase=SD_PLAY,.mission=SD_FIREWALL,.focus=2};
+    /* Check every pair, including the false neighbours at a row boundary. */
+    for(int from=0;from<FW_CELLS;from++) for(int to=0;to<FW_CELLS;to++) {
+        s.fw.pos=(uint8_t)from;
+        sd_touch_t touch={0};
+        uint8_t dir=0xff;
+        int x=187+56*(to%FW_SIDE),y=173+56*(to/FW_SIDE);
+        CHECK(sd_gesture(&touch,&s,true,x,y,true,&dir)==-1);
+        int op=sd_gesture(&touch,&s,true,x,y,false,&dir);
+        if(to==from-FW_SIDE) CHECK(op==SD_MOVE && dir==FW_UP);
+        else if(to==from+FW_SIDE) CHECK(op==SD_MOVE && dir==FW_DOWN);
+        else if(to==from-1 && from%FW_SIDE!=0) CHECK(op==SD_MOVE && dir==FW_LEFT);
+        else if(to==from+1 && to%FW_SIDE!=0) CHECK(op==SD_MOVE && dir==FW_RIGHT);
+        else CHECK(op==-1);
+        CHECK(sd_gesture(&touch,&s,true,x,y,false,&dir)==-1);
+    }
+}
+
 int main(void)
 {
+    map_taps();
     pair_init(&pair,SD_EXAMPLE_SEED);
     pair_control(&pair,39);
     frames(91);
@@ -80,16 +101,44 @@ int main(void)
     swipe(120,332,425);
     frames(41);
     CHECK(pair.peer[0].game.state.solved==3);
-    /* The earlier wrong cut already moved the purple core into the nonzero column. */
+    /* One earlier wrong cut. Using the zero-strike edge now costs one more. */
     CHECK(pair.peer[0].game.state.strikes==1);
     pair_control(&pair,SD_ATTACH_LEFT);
     frames(6);
     CHECK(pair.peer[0].game.state.retry_dock);
     pair_control(&pair,SD_DETACH);
     frames(24);
-    pair_control(&pair,SD_ATTACH_RIGHT);
+    CHECK(pair.peer[0].game.state.strikes==2);
+    pair_control(&pair,SD_ATTACH_LEFT);
+    frames(9);
+    CHECK(pair.peer[0].game.state.vents==1 && !pair.peer[0].game.state.retry_dock);
+    pair_control(&pair,SD_DETACH);
+    frames(25);
+    swipe(198,325,198);
+    swipe(775,377,775);
+    pair_control(&pair,SD_ATTACH_TOP);
     frames(45);
     CHECK(pair.peer[0].game.state.result==SD_CLEAR);
+    pair_control(&pair,42);
+    frames(2);
+    swipe(700,228,700);
+    pair_pointer(&pair,1,620,439,true);
+    frames(52);
+    CHECK(pair.peer[0].game.state.fw.gate==FW_A);
+    pair_pointer(&pair,1,620,439,false);
+    frames(65);
+    int pos=pair.peer[0].game.state.fw.pos;
+    int next=pos%FW_SIDE==0?pos+1:pos-1;
+    int x=187+56*(next%FW_SIDE),y=173+56*(next/FW_SIDE);
+    pair_pointer(&pair,0,x,y,true);
+    frames(3);
+    CHECK(pair.touch[0].armed && pair.peer[0].game.state.fw.pos==pos);
+    pair_pointer(&pair,0,x,y,false);
+    frames(5);
+    pair_control(&pair,SD_OFFLINE);
+    frames(28);
+    pair_control(&pair,SD_OFFLINE);
+    frames(3);
     CHECK(counts[SD_DRAW_FULL] && counts[SD_DRAW_CLOCK] && counts[SD_DRAW_NONE]);
     printf("pixel-exact frames full=%u clock=%u skipped=%u\n",
            counts[SD_DRAW_FULL],counts[SD_DRAW_CLOCK],counts[SD_DRAW_NONE]);

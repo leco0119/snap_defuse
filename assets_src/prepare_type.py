@@ -20,9 +20,21 @@ for c in sorted(chars):
     w,h = mask.size
     rows.append("{%d,%d,%d,%d,%d,%d,%d},"%(ord(c),len(data),x,y+16,w,h,round(font.getlength(c))))
     data.extend(bytes(mask))
-payload = ["static const glyph_t typeface[]={",*rows,"};","static const uint8_t coverage[]={"]
-for i in range(0,len(data),64):
-    payload.append(",".join(map(str,data[i:i+64]))+",")
+# Keep all 8 bits of alpha. Intern repeated four-pixel blocks so the firmware
+# can still sample any pixel directly, without unpacking a glyph into RAM.
+blocks = {}
+indices = []
+for i in range(0, len(data), 4):
+    block = bytes(data[i:i+4]).ljust(4, b"\0")
+    indices.append(blocks.setdefault(block, len(blocks)))
+if len(blocks) > 65536:
+    raise SystemExit("Glyph coverage needs more than 16 bits per block index")
+payload = ["static const glyph_t typeface[]={",*rows,"};","static const uint8_t glyph_blocks[][4]={"]
+for block in blocks:
+    payload.append("{"+",".join(map(str, block))+"},")
+payload.extend(["};","static const uint16_t glyph_block_ids[]={"])
+for i in range(0, len(indices), 32):
+    payload.append(",".join(map(str,indices[i:i+32]))+",")
 payload.append("};")
 content="\n".join(payload)+"\n"
 destination.parent.mkdir(exist_ok=True)

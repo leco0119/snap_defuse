@@ -30,6 +30,7 @@ endif()
 add_test(NAME test_wires COMMAND test_wires)
 
 add_executable(test_radio test_radio.c
+    ../../components/app_game/firewall.c
     ../../components/app_game/app_game.c ../../components/app_game/wires.c
     ../../components/app_game_sync/app_game_sync.c ../../components/app_game_sync/sd_radio.c
     "${SNAP_LINK_DIR}/snap_link.c")
@@ -42,6 +43,7 @@ endif()
 add_test(NAME test_radio COMMAND test_radio)
 
 add_executable(test_snap_game test_snap_game.c
+    ../../components/app_game/firewall.c
     ../../components/app_game/app_game.c
     ../../components/app_game/wires.c
     ../../components/app_game_sync/app_game_sync.c
@@ -54,9 +56,23 @@ else()
 endif()
 add_test(NAME test_snap_game COMMAND test_snap_game)
 
+add_executable(test_firewall test_firewall.c
+    ../../components/app_game/app_game.c ../../components/app_game/firewall.c
+    ../../components/app_game/wires.c ../../components/app_game_sync/app_game_sync.c)
+target_include_directories(test_firewall PRIVATE ../../components/app_game_sync/include)
+if(MSVC)
+    target_compile_options(test_firewall PRIVATE /W4 /WX /utf-8)
+else()
+    target_compile_options(test_firewall PRIVATE -Wall -Wextra -Werror -pedantic)
+endif()
+add_test(NAME test_firewall COMMAND test_firewall)
+
 # The host renderer uses the same generated glyphs as the device.
 if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/../../build-host/type.inc")
     add_executable(test_render test_render.c ../../tools/simulator/pair.c
+        ../../components/app_game/firewall.c
+        ../../components/app_game_runtime/firewall_view.c
+        ../../components/app_game_runtime/vent_view.c
         ../../components/app_game/app_game.c ../../components/app_game/wires.c
         ../../components/app_game_sync/app_game_sync.c
         ../../components/app_game_runtime/paint.c

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "include/wires.h"
+#include "deal_rng.h"
 
 sd_choice_t sd_evaluate(const uint8_t *w, unsigned n, bool odd)
 {
@@ -39,14 +40,6 @@ uint32_t sd_next_seed(uint32_t seed)
 {
     /* Full-period step, including the zero seed. */
     return seed * 1664525u + 1013904223u;
-}
-
-static uint32_t draw(uint32_t *stream)
-{
-    uint32_t x = (*stream += 0x9e3779b9u);
-    x = (x ^ (x >> 16)) * 0x7feb352du;
-    x = (x ^ (x >> 15)) * 0x846ca68bu;
-    return x ^ (x >> 16);
 }
 
 static void panel(uint32_t *stream, uint8_t *w, unsigned n, bool odd)
