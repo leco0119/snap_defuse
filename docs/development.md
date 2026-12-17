@@ -44,9 +44,11 @@ python -m pip install --only-binary=:all: --target .codex-runs/host-cc ziglang==
 打开 [双屏模拟器](http://127.0.0.1:8462/)。端口占用时可以换用其他端口。按 Ctrl+C 结束。
 
 - 「模拟吸合」进入大厅。两端各自准备后点「拉开设备」。第一次试玩也可以直接点「随机开局」。
-- 「教学示例」使用种子 1499，编号为 `S39-3A9`。从三线页点「返回」，打开四线面板，同时把专家手册切到四线，便能重现首页画面。
+- 「防火墙试玩」直达随机地图。完整流程从大厅用箭头切换到「防火墙突围」，再准备、拉开。专家点选「防火墙」查看图纸。单人测试可按住键盘 A 或 B 操作专家开关，同时用方向键移动。键盘事件转换成两路触摸，交换角色后跟随各自屏幕。
+- 「教学示例」使用种子 1499，编号为 `S39-3A9`。从三线页点「返回」，打开四线面板，同时把专家手册切到四线，便能重现[四线教学题](images/03-serial.png)。
 - 「换题重开」保留角色、难度、当前面板与手册页，清空进度和标记。
 - 「模拟断联」用于检查提示和重连。计时由现场端掌握，专家标记只存在本机。
+- 「04 磁吸终局」直接进入随机放电题。双方在自己的只读表中按搭档颜色和失误数找方向，用屏幕外的按钮模拟吸合。点击「拉开设备」并保持分开 600 毫秒，才能再次对接。
 
 ## 3　验证
 
@@ -59,9 +61,14 @@ cmake --build build-host --config Release
 ctest --test-dir build-host -C Release --output-on-failure
 .\tools\simulator\Run-M3.ps1 -Mode check
 .\tools\simulator\Run-M3.ps1 -Mode replay
+.\tools\simulator\Run-M3.ps1 -Mode firewall
 ```
 
-`check` 通过真实双端触摸输入运行场景，输出原生画面及状态到 `build-host/m3/`。`replay` 通过项目 CLI 回放 [869 帧轨迹](../tools/simulator/walkthrough.json)，核对零失误通关、两端副本、状态哈希和最终画面 SHA-256。两次检查要使用同一版代码与字体。
+`check` 通过双端触摸和模拟接触运行场景，输出原生画面及状态到 `build-host/m3/`。覆盖两次放电、失误后换边、断联重查和极速模式失败复盘。`replay` 通过项目 CLI 回放 [993 帧轨迹](../tools/simulator/walkthrough.json)，核对零失误通关、两端副本、状态哈希和最终画面 SHA-256。两次检查要使用同一版代码与字体。
+
+回放中的吸合动作码 20、21、25、26 分别表示第一台设备使用右、左、顶、底边，第二台使用相对的边。22 为分离，23 切换模拟断联，24 模拟同名边错误。模拟器按钮按角色映射，换角后两台设备的动作也相应互换。
+
+`firewall` 用两路触摸先过地图再解四线，重试后交换角色，反向走图并改变解题顺序。还会检查关门回退、超时、断联、激光、重复触摸和失败复盘。原生截图、场景轨迹和状态写入 `build-host/m4/`。脚本再用项目 CLI 回放首局，核对两端状态、零失误结算和最终画面。主机测试 `test_firewall` 另行枚举全部 48 种开局，`test_radio` 注入丢包与重复包。
 
 ## 4　实机固件
 
@@ -96,6 +103,13 @@ python mosaico.py iris device-status --project $project --device-id $device --js
 
 每台设备单独打开一个终端，以不同的设备 ID 运行 `python mosaico.py iris logs --project projects/snap_defuse --device-id <ID> --json`。将两路 JSONL 保存到同一目录，文件名分别为各自的 `<设备尾号>-stream.jsonl`。每端可用同一命令加 `--snapshot` 保存含本次启动首帧的 `<设备尾号>-post.jsonl`，用于排除网关历史记录。
 
+若 Windows 终端默认使用 GBK，启动期间的异常字符可能中断日志导出。采集前在两个终端分别设置 UTF-8，将 JSONL 保存为 UTF-8。
+
+```powershell
+$env:PYTHONIOENCODING = 'utf-8'
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+```
+
 从应用目录分析一轮完整记录。若没有启动快照，去掉 `--from-post` 并手动核实时间范围。
 
 ```powershell
@@ -104,5 +118,22 @@ python tools/board/gestures.py ./snap-runs/session
 ```
 
 第一个脚本输出事件时间线、配对结果和摘要。第二个脚本从时间线提取现场端手势和各阶段刷新样本。两路接收时间差包含 USB 和网关延迟。原始日志、设备截图和网关状态可能包含硬件标识，建议留在本地。历史磁吸回放有单独的[采集约束](../components/app_link/README.md)。
+
+### 核对两次磁吸放电
+
+1. 在 `timeline.csv` 按 `session` 找同一次 `MAGLAB attached`。核对两端的 `local` 和 `peer` 互换，`rot=0`。同一会话每端只应有一次 `MAGLAB counted`，两端的 `total` 相同。仅出现单端 `contact` 不能算成功。
+2. 查看 `SDGAME`。第一次正确对接后两端均为 `vents=1`。拉开后 `dock=0`，持续在线分开 600 毫秒后 `can=1`。第二次正确对接产生新会话，两端均为 `vents=2 result=1`。接错则检查 `err` 只加一、`vents` 保持原值。累计吸合数还包含组队，不能用它推断放电进度。
+3. 用同一台设备的 `board_ms` 计算从 `candidate` 到 `attached` 的等待时间、从 `attached` 到 `detached` 的保持时间。USB 重新接入时，积压的日志可能一起到达。报告按主机接收时间在 4 秒内匹配，超过窗口的记录需要按局次、会话、状态变化顺序与剩余时间交叉核对。最后比对两端的 `SDSPLIT`。[1.4.2 实测结果](progress.md#142-双机放电通关)
+
+### 判断机器人是否过门
+
+先按同一局的时间顺序核对 `timeline.csv`。专家端按下开关会记录 `SDINPUT op=9`。现场端 `SDFW role=A` 中的 `gate` 表示已生效的门，`left` 是剩余毫秒数。格子编号仅用于日志，从左上角按行由 0 开始计数。
+
+| 门 | 开门信号 | 现场端两次有效点按后的 `pos` 变化 |
+| --- | --- | --- |
+| A | `gate=1` | 向右 16 → 17 → 18，向左反过来 |
+| B | `gate=2` | 向下 1 → 6 → 11，向上反过来 |
+
+一次 `move_right` 只表示提交了向右移动。要确认过门，需要看到机器人进门再到达对侧，关门后仍在对侧。关门时若还在门格中，会出现 `note=10` 并退回入口。若只有一次移动，检查第二次 `SDTOUCH` 是否点在门另一侧相邻的格子上，按下和抬手是否在同一格，期间是否滑出该格或触发回退。
 
 [开发进展](progress.md) · [应用质量工具](../tools/quality/README.md) · [工作区游戏指南](https://github.com/esp-mosaico/esp-mosaico-vibe/blob/1872fd88c01d7807556d01fd2a19864e40a307c9/docs/game-development_CN.md)
