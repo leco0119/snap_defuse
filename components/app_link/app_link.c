@@ -77,7 +77,7 @@ typedef struct {
     uint32_t last_sample_ms;
     uint32_t last_ping_ms;
     uint32_t motor_off_ms;
-    bool motor_on;
+    bool motor_on, motor_reserved;
     mosaico_edge_mask_t detected_edges;
     bool saturated;
     snap_link_t model;
@@ -108,7 +108,7 @@ static bool elapsed(uint32_t now, uint32_t then, uint32_t period)
 
 static void motor_pulse(uint32_t now, uint32_t duration_ms)
 {
-    if (!s_link.motor_available) {
+    if (!s_link.motor_available || s_link.motor_reserved) {
         return;
     }
     if (s_link.motor_on && (int32_t)(s_link.motor_off_ms-(now+duration_ms))>0) return;
@@ -121,10 +121,23 @@ static void motor_pulse(uint32_t now, uint32_t duration_ms)
 
 static void motor_service(uint32_t now)
 {
-    if (s_link.motor_on && (int32_t)(now - s_link.motor_off_ms) >= 0) {
-        (void)bsp_motor_set(false);
-        s_link.motor_on = false;
+    if (!s_link.motor_reserved && s_link.motor_on && (int32_t)(now - s_link.motor_off_ms) >= 0) {
+        if (bsp_motor_set(false)==ESP_OK) s_link.motor_on=false;
     }
+}
+
+esp_err_t app_link_pattern_motor(bool reserve,bool on)
+{
+    if (!reserve && !s_link.motor_reserved) return ESP_OK;
+    if (!s_link.motor_available) return ESP_ERR_INVALID_STATE;
+    if (!reserve) on=false;
+    s_link.motor_reserved=reserve;
+    if (on==s_link.motor_on) return ESP_OK;
+    esp_err_t err=bsp_motor_set(on);
+    if (err==ESP_OK) s_link.motor_on=on;
+    /* An unsuccessful stop must also be retried by the regular motor service. */
+    if (!on) s_link.motor_off_ms=now_ms();
+    return err;
 }
 
 /* ---- Radio receive: ESP-NOW callback context -> queue -> link task ---- */

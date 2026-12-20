@@ -1,4 +1,4 @@
-"""Extract field gestures and performance samples from report.py's filtered timeline."""
+"""Extract field gestures, both sync controls and performance from report.py."""
 
 import argparse
 import csv
@@ -47,20 +47,63 @@ with (base / "timeline.csv").open(encoding="utf-8-sig") as src, (base / "gesture
                     data.get("lcd_us"),
                 ]
             )
-        if k != "SDTOUCH" or "from" not in data or s["role"] != "A" or s["phase"] != "play" or s["focus"] == "0":
+        if k != "SDTOUCH" or "from" not in data:
             continue
+        op = inputs.pop(dev, {})
         (x, y), (u, v) = [map(int, data[key].split(",")) for key in ("from", "to")]
-        move = data.get("op") == "8"
-        if not move and (x < 80 or x >= 400 or y < 198 or y >= 413):
+        tandem = s.get("mission") == "5"
+        # A button fires on press. The epoch or even the phase may already
+        # have changed when its release arrives with op=-1 and cancel=1.
+        if tandem and (op.get("op") in ("15", "16") or
+                       (s["phase"] == "play" and s["focus"] == "2")):
+            if op.get("op") == "16":
+                action = "trigger"
+            elif op.get("op") == "15":
+                action = "axis_y" if s["role"] == "A" else "axis_x"
+            else:
+                action = "sync"
+            if action == "sync":
+                outcome = "sync_cancelled" if data.get("cancel") == "1" else "sync_other"
+            else:
+                outcome = action + ("_submitted" if op.get("accepted") == "1" else "_rejected")
+            if action.startswith("axis") and data.get("cancel") == "1":
+                outcome = action + "_cancelled"
+            totals[outcome] += 1
+            line = [now, dev, s["round"], 2, x, y, u, v, u - x, v - y, op.get("value", ""), outcome]
+            out.writerow(line)
+            lines.append(line)
             continue
-        op = inputs.get(dev, {})
+        if s["role"] != "A" or s["phase"] != "play" or s["focus"] == "0":
+            continue
+        move = data.get("op") == "8"
+        rune = (s.get("mission") == "3" and s["focus"] == "2") or (tandem and s["focus"] == "1")
+        tactile = s.get("mission") == "4"
+        if tactile and y < 198:
+            continue
+        if rune and not (29 <= x < 451 and 199 <= y < 413):
+            continue
+        if not move and not rune and not tactile and (x < 80 or x >= 400 or y < 198 or y >= 413):
+            continue
         key = (s["round"], s["focus"])
         used = masks.setdefault(key, set())
         bits = int(data.get("rows", "0"))
         row = bits.bit_length() if bits and not bits & (bits - 1) else 0
-        if (move or data.get("op") == "5") and (op.get("op") != data["op"] or
+        if data.get("op") in ("5", "8", "10", "11", "12", "13", "14") and (op.get("op") != data["op"] or
                 not {"accepted", "value"} <= op.keys()):
             outcome = "missing_input"
+        elif tactile:
+            action = {"11": "button", "12": "listen", "13": "band", "14": "lock"}.get(data.get("op"))
+            if not action or data.get("cancel") == "1":
+                outcome = "tactile_cancelled" if data.get("cancel") == "1" else "tactile_ignored"
+            else:
+                row = int(op["value"]) if action == "band" else 0
+                outcome = action + ("_submitted" if op["accepted"] == "1" else "_rejected")
+        elif rune:
+            if data.get("op") == "10":
+                row = int(op["value"]) + 1
+                outcome = "rune_submitted" if op["accepted"] == "1" else "rune_rejected"
+            else:
+                outcome = "rune_cancelled" if data.get("cancel") == "1" else "rune_ignored"
         elif move:
             direction = ("up", "right", "down", "left")[int(op["value"])]
             outcome = "move_" + direction if op["accepted"] == "1" else "rejected"

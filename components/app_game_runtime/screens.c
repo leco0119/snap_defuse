@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "paint.h"
 #include "firewall_view.h"
+#include "rune_view.h"
+#include "tactile_view.h"
+#include "sync_view.h"
 #include "vent_view.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -116,10 +119,14 @@ static void lobby(panel_t *p,const sd_view_t *v)
     }
     rim(p,31,64,418,249,22,2,p->line,p->panel);
     screw(p,48,81); screw(p,432,81);
-    bool firewall=s->mission==SD_FIREWALL;
-    center(p,240,92,17,p->accent,firewall?"03  /  双人协作":s->mission?"02  /  限时挑战":"01  /  新手任务");
+    bool firewall=s->mission==SD_FIREWALL,runes=s->mission==SD_RUNES;
+    bool tactile=s->mission==SD_TACTILE,tandem=s->mission==SD_TANDEM;
+    center(p,240,92,17,p->accent,tandem?"06  /  同步行动":tactile?"05  /  感应训练":runes?"04  /  图形传讯":firewall?"03  /  双人协作":s->mission?"02  /  限时挑战":"01  /  新手任务");
     if(p->agent) {
-        if(firewall) fw_thumbnail(p,240,172);
+        if(tandem) sl_thumbnail(p,240,172);
+        else if(tactile) tp_thumbnail(p,240,172,true);
+        else if(runes) rune_thumbnail(p,240,172);
+        else if(firewall) fw_thumbnail(p,240,172);
         else {
             rim(p,153,124,174,97,15,4,INK,0x38414c);
             rim(p,162,132,156,80,9,2,0x5e6a76,0x151d27);
@@ -136,9 +143,13 @@ static void lobby(panel_t *p,const sd_view_t *v)
         }
         book(p,240,171);
     }
-    center(p,240,249,29,IVORY,firewall?(p->agent?"防火墙突围":"协作支援"):
+    center(p,240,249,29,IVORY,tandem?(p->agent?"双轴同步锁":"同步控制台"):tactile?(p->agent?"触觉脉冲":"感应手册"):
+           runes?(p->agent?"符文密语":"符文手册"):firewall?(p->agent?"防火墙突围":"协作支援"):
            p->agent?(s->mission?"极速接线":"接线初训"):"接线手册");
-    center(p,240,287,17,p->soft,firewall?(p->agent?"150 秒    /    2 个模块    /    3 次失误":"防火墙突围   ·   四线规则与地图"):
+    center(p,240,287,17,p->soft,tandem?(p->agent?"150 秒    /    2 个模块    /    3 次失误":"古代符文   ·   双轴同步锁"):
+           tactile?(p->agent?"135 秒    /    2 个模块    /    3 次失误":"触觉脉冲   ·   重力按钮与脉冲解码"):
+           runes?(p->agent?"120 秒    /    2 个模块    /    3 次失误":"符文密语   ·   四线规则与符文表"):
+           firewall?(p->agent?"150 秒    /    2 个模块    /    3 次失误":"防火墙突围   ·   四线规则与地图"):
            p->agent?(s->mission?"60 秒    /    2 个模块    /    2 次失误":"120 秒    /    2 个模块    /    3 次失误"):
            (s->mission?"极速接线   ·   三线与四线规则":"接线初训   ·   三线与四线规则"));
     disk(p,156,346,5,other?GREEN:p->soft);
@@ -147,10 +158,17 @@ static void lobby(panel_t *p,const sd_view_t *v)
     button(p,v,216,381,224,64,ready?"取消准备":"准备就绪",!ready);
 }
 
+static void hud_clock(panel_t *p,const sd_state_t *s,uint32_t ms)
+{
+    if(s->mission==SD_TACTILE && s->phase!=SD_VENT && s->focus==1)
+        timer_mmss(p,61,73,ms,23,RED);
+    else timer(p,46,73,ms,23,RED);
+}
+
 static void hud(panel_t *p,const sd_state_t *s)
 {
     rim(p,28,57,424,75,14,2,p->line,0x080f16);
-    timer(p,46,73,s->remaining,23,RED);
+    hud_clock(p,s,s->remaining);
     label(p,211,94,15,STEEL,"剩余时间");
     block(p,282,71,1,48,p->line);
     label(p,302,94,16,STEEL,"失误");
@@ -186,17 +204,21 @@ static void casing(panel_t *p,const sd_puzzle_t *q,bool lost)
 
 static void deck(panel_t *p,const sd_state_t *s)
 {
-    bool firewall=s->mission==SD_FIREWALL;
-    center(p,240,167,20,IVORY,firewall?(s->solved?"继续完成另一项任务":"选择拆弹模块"):
+    bool mixed=sd_wire_panel(s,2)==0;
+    center(p,240,167,20,IVORY,mixed?(s->solved?"继续完成另一项任务":"选择拆弹模块"):
            s->solved?"继续完成另一块面板":"选择接线模块");
     for(int i=0;i<2;i++) {
         bool solved=s->solved&(1u<<i);
+        bool rune=sd_rune_slot(s->mission)==(unsigned)i+1;
         int x=29+217*i,m=sd_wire_panel(s,i+1);
         rim(p,x,200,205,185,17,2,solved?GREEN:p->line,p->panel);
         label(p,x+17,225,18,solved?GREEN:p->accent,i?"02":"01");
         disk(p,x+181,225,5,solved?GREEN:RED);
         glow(p,x+181,225,16,solved?GREEN:RED,80);
-        if(!m) fw_thumbnail(p,x+102,283);
+        if(s->mission==SD_TACTILE) tp_thumbnail(p,x+102,283,i!=0);
+        else if(rune) rune_thumbnail(p,x+102,283);
+        else if(s->mission==SD_TANDEM) sl_thumbnail(p,x+102,283);
+        else if(!m) fw_thumbnail(p,x+102,283);
         else for(int j=0;j<m+2;j++) {
             bool cut=(s->cut[i]&(1u<<j))!=0;
             cable(p,x+39,259-(m==2?8:0)+j*22,126,cut?0:j%2?4:-4,8,
@@ -206,10 +228,11 @@ static void deck(panel_t *p,const sd_state_t *s)
             disk(p,x+181,225,11,GREEN);
             tick(p,x+181,225,7,INK);
         }
-        center(p,x+102,354,22,solved?GREEN:IVORY,solved?"已完成":!m?"激光防火墙":m==2?"四线面板":"三线面板");
+        center(p,x+102,354,22,solved?GREEN:IVORY,solved?"已完成":s->mission==SD_TACTILE?(i?"触觉脉冲":"重力按钮"):
+               rune?"古代符文":s->mission==SD_TANDEM?"双轴同步锁":!m?"激光防火墙":m==2?"四线面板":"三线面板");
     }
     if(s->note==SD_IDLE)
-        center(p,240,431,18,p->soft,firewall?"点开模块，和搭档一起完成两项任务":"点开面板，沿线短划即可剪断");
+        center(p,240,431,18,p->soft,mixed?"点开模块，和搭档一起完成两项任务":"点开面板，沿线短划即可剪断");
 }
 
 static int wire_y(unsigned module,int i) { return module==1 ? 234+64*i : 226+53*i; }
@@ -312,18 +335,34 @@ static int rule_height(unsigned tab) { return tab?52:63; }
 
 static void manual(panel_t *p,const sd_view_t *v)
 {
-    bool firewall=v->s->mission==SD_FIREWALL;
+    bool firewall=v->s->mission==SD_FIREWALL,runes=v->s->mission==SD_RUNES;
     int selected_tab=(int)v->touch->tab;
-    bool invite=sd_in_map(v->s) && !selected_tab && !v->lost;
+    bool invite=(firewall || runes) && v->s->focus==2 && v->s->note!=SD_SOLVED && !selected_tab && !v->lost;
     for(int i=0;i<2;i++) {
         int x=28+216*i;
         bool active=i==selected_tab;
         rim(p,x,54,208,53,12,2,active?MINT:p->line,active?MINT:p->panel);
-        center(p,x+104,80,21,active?INK:WHITE,firewall?(i?"防火墙":"四线规则"):i?"四线规则":"三线规则");
+        const char *title=v->s->mission==SD_TANDEM?(i?"同步锁":"符文表"):
+                            v->s->mission==SD_TACTILE?(i?"脉冲解码":"重力按钮"):
+                            i?(runes?"符文表":firewall?"防火墙":"四线规则"):
+                            (firewall||runes?"四线规则":"三线规则");
+        center(p,x+104,80,21,active?INK:WHITE,title);
+    }
+    if(v->s->mission==SD_TACTILE) { tp_manual(p,v); return; }
+    if(v->s->mission==SD_TANDEM) {
+        if(selected_tab) sl_console(p,v);
+        else rune_manual(p,v->touch);
+        if(v->s->focus && v->s->focus!=selected_tab+1 && v->s->note!=SD_SOLVED && !v->lost) {
+            int x=v->s->focus==2?416:201;
+            disk(p,x,80,5,MINT);
+            glow(p,x,80,18,MINT,140);
+        }
+        return;
     }
     if(firewall && selected_tab) { fw_blueprint(p,v); return; }
+    if(runes && selected_tab) { rune_manual(p,v->touch); return; }
     if(invite) { disk(p,416,80,5,MINT); glow(p,416,80,18,MINT,140); }
-    int tab=firewall?1:selected_tab;
+    int tab=firewall||runes?1:selected_tab;
     label(p,35,127,17,p->soft,"从上往下，选首条符合的规则");
     right(p,445,127,16,p->accent,"点按标记");
     for(int i=0;i<rule_count(tab);i++) {
@@ -344,7 +383,7 @@ static void manual(panel_t *p,const sd_view_t *v)
         block(p,320,y-13,1,26,selected?TEAL:p->line);
         center(p,386,y,19,MINT,text->action);
     }
-    if(invite) center(p,240,442,17,MINT,"搭档已进地图，点「防火墙」查看图纸");
+    if(invite) center(p,240,442,17,MINT,runes?"搭档已打开符文，点「符文表」查找图形":"搭档已进地图，点「防火墙」查看图纸");
     else if(!v->lost && (v->s->note==SD_IDLE || v->s->note==SD_SOLVED))
         center(p,240,442,17,p->soft,tab?"编号在现场端顶部，请搭档报出最后一位":"请搭档从上到下报出颜色");
 }
@@ -364,6 +403,17 @@ static void review(panel_t *p,const sd_state_t *s)
     char title[64];
     if(at_vent) {
         vent_review(p,s);
+        return;
+    }
+    if(s->mission==SD_TACTILE) { tp_review(p,s,module); return; }
+    if(module==sd_rune_slot(s->mission)) {
+        rune_review(p,s);
+        return;
+    }
+    if(s->mission==SD_TANDEM) {
+        center(p,240,266,18,RED,failed?"碰到红区":"双轴同步锁超时");
+        center(p,240,307,19,IVORY,"现场端报红区，专家端指挥对准绿框");
+        center(p,240,347,18,MINT,"停稳后一起倒数，在 650 毫秒内按同步");
         return;
     }
     module=sd_wire_panel(s,module);
@@ -413,8 +463,8 @@ static void result(panel_t *p,const sd_view_t *v)
         center(p,240,354,20,IVORY,summary);
     } else {
         center(p,240,win?93:79,win?31:26,IVORY,win?"任务复盘":s->result==SD_TIMEOUT?"超时复盘":"失误复盘");
-        bool firewall=s->mission==SD_FIREWALL;
-        const char *const title[]={firewall?"四线面板":"三线面板",firewall?"激光防火墙":"四线面板","磁吸对接"};
+        const char *const title[]={s->mission==SD_TANDEM?"古代符文":s->mission==SD_TACTILE?"重力按钮":sd_wire_panel(s,1)==2?"四线面板":"三线面板",
+            s->mission==SD_TANDEM?"双轴同步锁":s->mission==SD_TACTILE?"触觉脉冲":s->mission==SD_RUNES?"古代符文":s->mission==SD_FIREWALL?"激光防火墙":"四线面板","磁吸对接"};
         for(int i=0;i<3;i++) {
             int y=win?145+i*61:119+i*44;
             bool done=i==2?win:(s->solved&(1u<<i))!=0;
@@ -448,7 +498,8 @@ void sd_render_view(uint16_t *fb,size_t stride,const sd_view_t *v)
     panel_t *p=&panel;
     backdrop(p,230);
     /* The final cut is still visible while the real docking window opens. */
-    bool show_cut=agent && s->focus && s->note_ms &&
+    bool show_sync=!agent && s->mission==SD_TANDEM && s->phase==SD_VENT && s->focus==2 && v->touch->tab==1;
+    bool show_cut=(agent || show_sync) && s->focus && s->note_ms &&
         ((s->phase==SD_VENT && s->note==SD_SOLVED) ||
          (s->phase==SD_RESULT && s->result==SD_STRIKES));
     bool map=(s->phase==SD_PLAY || show_cut) && s->mission==SD_FIREWALL &&
@@ -461,9 +512,12 @@ void sd_render_view(uint16_t *fb,size_t stride,const sd_view_t *v)
                 casing(p,&s->puzzle,v->lost);
                 hud(p,s);
                 if(map) fw_field(p,v);
+                else if(s->mission==SD_TACTILE && s->focus) tp_field(p,v);
+                else if(s->focus && s->focus==sd_rune_slot(s->mission)) rune_field(p,v);
+                else if(s->mission==SD_TANDEM && s->focus==2) sl_console(p,v);
                 else if(s->focus) wiring(p,v); else deck(p,s);
             } else {
-                header(p,v,s->mission==SD_FIREWALL?"协作支援":"接线手册");
+                header(p,v,s->mission==SD_TANDEM?"同步控制台":s->mission==SD_TACTILE?"感应手册":s->mission==SD_RUNES?"符文手册":s->mission==SD_FIREWALL?"协作支援":"接线手册");
                 manual(p,v);
             }
             break;
@@ -481,6 +535,9 @@ void sd_render_view(uint16_t *fb,size_t stride,const sd_view_t *v)
     const char *notice=NULL;
     if(v->lost) notice="连接中断，等待搭档";
     else if(s->note==SD_WRONG_WIRE && !agent) notice="接线错误，请重新核对";
+    else if(s->note==SD_WRONG_RUNE && !agent) notice="符文顺序错误，请核对后继续";
+    else if(s->note==SD_OVERLOAD && !agent && !v->touch->tab) notice="碰到红区，请切到同步锁";
+    else if(s->note==SD_TACTILE_MISS && !agent) notice=s->focus==1?"按钮操作失误，请重新核对":"频段不符，请核对三拍和两项加成";
     else if(s->note==SD_EARLY) notice="还有模块未完成，请分开";
     if(notice && !map && !(sd_in_map(s) && !agent && !v->lost)) {
         /* Use the footer, leaving all wire rows and the expert's table readable. */
@@ -502,6 +559,13 @@ static bool same_scene(const sd_view_t *v,const sd_view_t *old)
         a->seed==b->seed && a->mission==b->mission && a->solved==b->solved && a->vents==b->vents &&
         a->strikes==b->strikes && a->focus==b->focus && a->note==b->note &&
         a->last_wire==b->last_wire && a->cut[0]==b->cut[0] && a->cut[1]==b->cut[1] &&
+        a->rune_step==b->rune_step && a->rune_wrong==b->rune_wrong &&
+        (a->mission!=SD_TANDEM || sl_same_view(a,b)) &&
+        (a->mission!=SD_TACTILE || a->agent!=v->device ||
+         (a->tp.roll==b->tp.roll && a->tp.pitch==b->tp.pitch && a->tp.pressed==b->tp.pressed &&
+          a->tp.tilt_unavailable==b->tp.tilt_unavailable &&
+          a->tp.hold_ms==b->tp.hold_ms && a->tp.band==b->tp.band && a->tp.error==b->tp.error &&
+          !!a->tp.play_ms==!!b->tp.play_ms && a->tp.playback==b->tp.playback)) &&
         a->retry_dock==b->retry_dock && a->can_snap==b->can_snap && a->docked==b->docked &&
         memcmp(v->touch,old->touch,sizeof *v->touch)==0 && fw_same_view(v,old);
 }
@@ -518,7 +582,7 @@ sd_draw_t sd_render_update(uint16_t *fb,size_t stride,const sd_view_t *v,const s
             if((ms+99)/100==(old+99)/100) return SD_DRAW_NONE;
             panel_t panel={.fb=fb,.pitch=(int)stride};
             block(&panel,SD_CLOCK_X,SD_CLOCK_Y,SD_CLOCK_W,SD_CLOCK_H,0x080f16);
-            timer(&panel,46,73,ms,23,RED);
+            hud_clock(&panel,s,ms);
             return SD_DRAW_CLOCK;
         }
     }
@@ -590,6 +654,30 @@ int sd_gesture(sd_touch_t *t,const sd_state_t *s,bool agent,int x,int y,bool dow
             return SD_GATE;
         }
     }
+    if(s->phase==SD_PLAY && s->mission==SD_TACTILE) {
+        int op;
+        if(tp_gesture(t,s,agent,press,release,&op,value)) return op;
+    }
+    if(s->phase==SD_PLAY && s->mission==SD_TANDEM && (agent?s->focus==2:t->tab==1)) {
+        int op;
+        if(sl_gesture(t,s,agent,press,release,&op,value)) return op;
+    }
+    unsigned rune_slot=sd_rune_slot(s->mission);
+    if(s->phase==SD_PLAY && rune_slot && (agent?s->focus:t->tab+1)==rune_slot) {
+        int target=rune_target(agent,t->start_x,t->start_y);
+        if(target>=0) {
+            if(rune_target(agent,x,y)!=target || (agent && (s->note==SD_WRONG_RUNE || s->note==SD_SOLVED)))
+                t->cancelled=true;
+            if(!release || t->cancelled) return -1;
+            if(!agent) {
+                unsigned glyph=rune_at(target/RUNE_ROWS,target%RUNE_ROWS);
+                t->rune_marks=rune_toggle(t->rune_marks,glyph);
+                return -1;
+            }
+            *value=(uint8_t)target;
+            return SD_RUNE;
+        }
+    }
     unsigned start=map?fw_cell_at(agent,t->start_x,t->start_y):FW_NO_CELL;
     if(start!=FW_NO_CELL) {
         unsigned cell=fw_cell_at(agent,x,y);
@@ -646,8 +734,10 @@ int sd_gesture(sd_touch_t *t,const sd_state_t *s,bool agent,int x,int y,bool dow
                 }
             } else {
                 for(int i=0;i<2;i++) if(inside(x,y,28+216*i,54,208,53)) t->tab=i;
-                if(s->mission==SD_FIREWALL && t->tab) break;
-                unsigned rules_tab=s->mission==SD_FIREWALL?1:t->tab;
+                if(s->mission==SD_TACTILE || s->mission==SD_TANDEM) break;
+                bool mixed=sd_wire_panel(s,2)==0;
+                if(mixed && t->tab) break;
+                unsigned rules_tab=mixed?1:t->tab;
                 for(int i=0;i<rule_count(rules_tab);i++) {
                     if(!inside(x,y,26,rule_top(rules_tab,i),428,rule_height(rules_tab))) continue;
                     unsigned *mark=&t->bookmark[t->tab];

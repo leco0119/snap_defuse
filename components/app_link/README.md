@@ -141,3 +141,5 @@ python tests/host/replay_pair.py '.\snap-runs\side-dock'
 ## 第一关游戏接入
 
 app_link_start_game 复制一对回调，与 app_link_start 二选一，在初始化 NVS 后启动一次。链路任务独占发送和接收，回调只在该任务执行，不能保存传入指针。仅当前搭档发来的定向 KG 载荷交给游戏。tick 回调可调用 app_link_send_game 向搭档发送不超过 100 字节的数据，返回值为请求的马达脉冲毫秒数，0 表示无脉冲。磁吸确认、心跳和游戏帧并存。游戏版保留 MAGLAB 的会话日志，默认关闭逐窗口 MAGRAW 输出。
+
+触觉脉冲通过 app_link_pattern_motor 在同一链路任务中控制马达，三拍播放期间连同静默间隔一起保留马达使用权，避免通用反馈混入节奏。播放结束或取消时释放。驱动结果见 SDMOTOR 和 SDPULSE。

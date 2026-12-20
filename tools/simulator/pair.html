@@ -47,6 +47,21 @@ img{width:200%;height:100%;display:block;max-width:none;pointer-events:none;-web
 .controls button.alt:hover{background:#1f4841}
 #status{font-size:14px;color:#a6b7c6;text-align:center;margin:0 0 4px;min-height:21px}
 #net.lost{color:#ff8377;border-color:#cc6054}
+.sensors{display:flex;align-items:center;justify-content:center;gap:7px;flex-wrap:wrap;margin:0 0 8px}
+.sensors button{min-height:34px;font-size:14px;padding:0 13px;touch-action:manipulation}
+.sensors span{color:var(--muted);font-size:14px;margin-right:5px}
+.sensors label{display:flex;align-items:center;gap:9px;color:var(--muted);font-size:14px;padding:0 8px}
+.sensors input{width:150px;height:28px;accent-color:var(--orange);cursor:pointer}
+.sensors output{min-width:3ch;font-variant-numeric:tabular-nums;color:var(--cream)}
+.sensors button[aria-pressed=true]{border-color:var(--orange);background:#36291e;color:#ffcb80}
+#tactile{border-color:#b87534;color:#ffcb80;background:#392a1f}
+#sync{border-color:#4786ae;color:#9cdeff;background:#132e43}
+main.training .controls{margin:18px 0 10px}
+@media(min-width:761px){main.training{width:min(1056px,96vw,calc((100svh - 325px)*2.05))}}
+@media(min-width:761px) and (max-height:784px){
+  main.training{width:min(1040px,96vw,max(645px,calc((100svh - 272px)*2.04)))}
+}
+@media(max-width:760px){.sensors button{font-size:13px;padding:0 9px}.sensors span{width:100%;text-align:center}}
 [hidden]{display:none!important}
 @media(max-width:760px){main{min-width:0;width:95vw}.brand span,nav button span{display:none}
 h1{font-size:17px}.brand{gap:5px}.actions{gap:4px}.actions button{font-size:13px;min-height:34px;padding:0 8px}.actions svg{display:none}nav{gap:0}nav button{font-size:13px;padding:0 4px}.controls button{font-size:14px;padding:0 10px}.controls button.main{min-width:120px}}
@@ -106,10 +121,20 @@ h1{font-size:17px}.brand{gap:5px}.actions{gap:4px}.actions button{font-size:13px
 <button data-contact="25" data-swapped="26" hidden>现场顶 · 专家底</button>
 <button data-contact="26" data-swapped="25" hidden>现场底 · 专家顶</button>
 <button id="firewall" class="alt">防火墙试玩</button>
+<button id="runes" class="alt">符文试玩</button>
+<button id="tactile">触觉试玩</button>
+<button id="sync">双轴试玩</button>
 <button id="deal" class="alt" hidden>随机换题</button>
 <button id="example" hidden>教学示例</button>
 <button id="net">模拟断联</button>
 <button id="failure" hidden>查看失败</button>
+</div>
+<div id="tilt" class="sensors" role="group" aria-label="模拟现场端姿态" hidden>
+<span>模拟倾斜</span>
+<button data-roll="-1">← 左倾</button><button data-pitch="1">↑ 前倾</button>
+<button data-roll="1">→ 右倾</button><button data-pitch="0">↓ 放平</button>
+<label for="angle">幅度<input id="angle" type="range" min="1" max="75" step="1" value="35">
+<output id="degrees" for="angle">35°</output></label>
 </div>
 <p id="status" role="status">正在连接模拟器…</p>
 </main>
@@ -117,6 +142,7 @@ h1{font-size:17px}.brand{gap:5px}.actions{gap:4px}.actions button{font-size:13px
 // Display the two halves of the engine PNG. The browser owns no game state or drawing.
 const $=s=>document.querySelector(s),screens=[...document.querySelectorAll('.screen')];
 let meta={},lastURL=null,queue=Promise.resolve();
+let initialScene=new URLSearchParams(location.search).get('play');
 const points=new Map();
 function post(path,body){
   queue=queue.catch(()=>{}).then(()=>fetch('/api/v1/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}));
@@ -128,13 +154,64 @@ function send(code){
   return post('input',body)
 }
 function control(command){return post('control',{command})}
+// Only the adapter makes sound. C supplies the three actuator durations and gap.
+let audio,group,played='',soundUnavailable=false;
+function enableSound(){
+  if(audio?.state==='running')return;
+  try{
+    audio??=new AudioContext();
+    audio.resume().then(()=>{soundUnavailable=false}).catch(()=>{soundUnavailable=true});
+  }catch{soundUnavailable=true}
+}
+function stopPulse(){
+  if(group){group.disconnect();group=null}
+}
+function playPulse(m){
+  if(!m.play_ms || !m.online || m.simulation.paused || m.phase!=='play' || m.focus!==2){
+    stopPulse();played='';return;
+  }
+  const id=[m.seed,m.round,m.playback].join('-');
+  if(id===played||!audio||audio.state!=='running')return;
+  stopPulse();played=id;
+  group=audio.createGain();group.gain.value=.17;group.connect(audio.destination);
+  let t=audio.currentTime+.014;
+  for(const duration of m.beats){
+    const end=t+duration/1000;
+    const source=audio.createOscillator(),gain=audio.createGain();
+    source.type='triangle';source.frequency.value=184;
+    gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(1,t+.009);
+    gain.gain.setValueAtTime(1,end-.015);gain.gain.linearRampToValueAtTime(0,end);
+    source.connect(gain);gain.connect(group);source.start(t);source.stop(end);
+    t=end+m.gap/1000;
+  }
+}
+function tilt(roll,pitch){
+  if(meta.simulation?.paused||!meta.online||meta.phase!=='play'||meta.mission!==4||meta.focus!==1)return;
+  const a=roll*Math.PI/180,b=pitch*Math.PI/180;
+  post('input',{pointers:[...points.values()],imu:{x:Math.sin(a),y:Math.sin(b),z:Math.cos(a)*Math.cos(b)}});
+}
+const positions=[...document.querySelectorAll('#tilt button')];
+const angle=$('#angle');
+let direction;
+function setTilt(b){
+  direction=b===positions[3]?null:b;
+  tilt(Number(b.dataset.roll||0)*angle.valueAsNumber,Number(b.dataset.pitch||0)*angle.valueAsNumber);
+}
+for(const b of positions)b.onclick=()=>setTilt(b);
+angle.oninput=()=>{
+  $('#degrees').value=angle.value+'°';
+  if(direction)setTilt(direction);
+};
+// After dragging, arrow keys steer again. Tab focus allows one-degree steps.
+angle.onpointerup=()=>angle.blur();
 function clearTouch(){
   // Cancel inside the game before releasing the host pointer tracks.
-  if(points.size)send(41);
+  if(points.size || meta.play_ms)send(41);
   points.clear();return send()
 }
 function shortcut(code){
   clearTouch();
+  direction=null;
   if(meta.simulation?.paused)control('resume');
   send(code)
 }
@@ -144,6 +221,7 @@ screens.forEach((el,index)=>{
     let track=points.get(e.pointerId)?.track;
     if(e.type==='pointerdown'){
       if(points.size===2)return;
+      if(meta.mission===4 && meta.focus===2)enableSound();
       el.setPointerCapture(e.pointerId);
       track=[...points.values()].find(x=>x.track===0)?1:0;
     } else if(track==null)return;
@@ -167,6 +245,26 @@ function pressKey(id,x,y){
   points.set(id,{x,y,track});send();return true;
 }
 window.addEventListener('keydown',e=>{
+  if(meta.mission===5 && meta.focus===2 && meta.phase==='play' && meta.online &&
+    !e.ctrlKey && !e.altKey && !e.metaKey && !meta.simulation?.paused){
+    const field=e.code==='KeyF';
+    if(field || (e.code==='KeyJ' && meta.tab===1)){
+      e.preventDefault();
+      if(!e.repeat)pressKey(e.code,480*(field?meta.agent:1-meta.agent)+364,355);
+    }
+    return;
+  }
+  if(meta.mission===4 && meta.focus===1 && meta.phase==='play' && meta.online &&
+    !e.ctrlKey && !e.altKey && !e.metaKey && !meta.simulation?.paused){
+    const index=['ArrowLeft','ArrowUp','ArrowRight','ArrowDown'].indexOf(e.code);
+    if(index!==-1){
+      if(e.target===angle)return;
+      e.preventDefault();if(!e.repeat)positions[index].click();
+    }else if(e.code==='Space'){
+      e.preventDefault();if(!e.repeat)pressKey('Space',480*meta.agent+134,298);
+    }
+    return;
+  }
   if(e.ctrlKey || e.altKey || e.metaKey || meta.simulation?.paused || !meta.online ||
      meta.phase!=='play' || meta.mission!==2 || meta.focus!==2)return;
   const delta={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.code];
@@ -194,7 +292,10 @@ $('#pause').onclick=()=>{clearTouch();control(meta.simulation?.paused?'resume':'
 $('#net').onclick=()=>{clearTouch();send(23)};
 $('#deal').onclick=()=>shortcut(meta.phase==='play'?40:32);
 $('#firewall').onclick=()=>shortcut(42);
-$('#example').onclick=()=>shortcut(39);
+$('#runes').onclick=()=>shortcut(44);
+$('#tactile').onclick=()=>shortcut(45);
+$('#sync').onclick=()=>shortcut(48);
+$('#example').onclick=()=>shortcut(meta.phase==='play'&&meta.mission===5?49:meta.phase==='play'&&meta.mission===4?46:39);
 $('#failure').onclick=()=>shortcut(meta.result===1?35:34);
 for(const b of document.querySelectorAll('nav button'))b.onclick=()=>shortcut(30+Number(b.dataset.scene));
 $('#join').onclick=()=>send(meta.docked?22:20);
@@ -203,6 +304,12 @@ for(const b of contacts)b.onclick=()=>send(Number(meta.agent?b.dataset.swapped:b
 function show(m){
   meta=m;
   const paused=m.simulation.paused,vent=m.phase==='vent',pair=m.phase==='pair',inAir=!m.docked;
+  // A shared simulator may already be mid-round in another tab.
+  if(initialScene){
+    const action={tactile:45,sample:46,pulse:47,sync:48,'sync-demo':49}[initialScene];
+    if(pair && m.online && typeof action==='number')shortcut(action);
+    initialScene=null;
+  }
   const finale=vent||(m.phase==='result'&&m.solved===3);
   $('.pair').classList.toggle('finale',finale);
   $('.pair').classList.toggle('docked',!!m.docked&&!finale);
@@ -217,8 +324,29 @@ function show(m){
   }
   $('#deal').hidden=!m.online||!['pair','play','result'].includes(m.phase);
   $('#firewall').hidden=!m.online || (m.phase==='play' && m.mission===2) || vent || m.phase==='armed';
+  $('#runes').hidden=!m.online || (m.phase==='play' && m.mission===3) || vent || m.phase==='armed';
+  const training=m.mission===4 && m.phase==='play';
+  const tandem=m.mission===5 && m.phase==='play';
+  $('#sync').hidden=!m.online||!(pair||m.phase==='lobby');
+  $('#tactile').hidden=!m.online||training||tandem||vent||m.phase==='armed';
+  if(training||tandem){
+    $('#runes').hidden=$('#firewall').hidden=true;
+    $('#join').hidden=inAir;
+  }
+  const steering=training&&m.focus===1;
+  $('#tilt').hidden=!steering;
+  angle.disabled=paused||!m.online;
+  if(!steering||!m.online)direction=null;
+  $('main').classList.toggle('training',training);
+  for(const b of positions){
+    b.disabled=paused||!m.online;
+    const active=Number(b.dataset.roll||0)===Math.sign(m.tilt?.[0]) && Number(b.dataset.pitch||0)===Math.sign(m.tilt?.[1]);
+    b.setAttribute('aria-pressed',String(active));
+  }
+  playPulse(m);
   $('#deal').textContent=m.phase==='play'?'换题重开':'随机开局';
   $('#example').hidden=!m.online||(!pair&&m.phase!=='play');
+  $('#example').textContent=tandem?'双轴示例':training?'触觉示例':'教学示例';
   $('#net').textContent=m.online?'模拟断联':'恢复连接';
   $('#net').classList.toggle('lost',!m.online);
   $('#net').disabled=paused;
@@ -228,7 +356,7 @@ function show(m){
   $('#failure').hidden=m.phase!=='result';
   $('#failure').textContent=m.result===1?'查看失败':'查看成功';
   const hints={
-    pair:'模拟吸合后一起准备，或点「防火墙试玩」直接进入双人地图。',
+    pair:'模拟吸合后一起准备，或点「双轴试玩」直接体验两人控制同一个准星。',
     lobby:'分别在两块屏幕点「准备就绪」。现场端可切换任务，任一端可交换角色。',
     armed:m.docked?'点击「拉开设备」开始本局。':'两台设备正在确认分离…',
     play:m.docked?'本局仍在计时。拉开设备后继续解谜。':m.focus?'专家按顺序查表。现场端沿线短划，看到「松手剪断」后松开。已剪断的线不会再次扣分。':'点击现场端的面板开始解谜，专家可在另一块屏幕上标记规则。',
@@ -239,6 +367,23 @@ function show(m){
   if(m.mission===2 && !m.docked && m.phase==='play'){
     if(!m.focus)hints.play='任选一项开始。四线面板与激光防火墙都完成后，进入磁吸终局。';
     if(m.focus===2)hints.play='现场端点机器人上下左右的相邻格，或按方向键。专家按住开关或键盘 A、B 开门。过门时先点门格，再点另一侧。';
+  }
+  if(m.mission===3 && !m.docked && m.phase==='play'){
+    if(!m.focus)hints.play='任选一项开始。四线面板和古代符文都完成后，进入两次磁吸放电。';
+    if(m.focus===2)hints.play='现场端描述四个图形。专家找出共同列，从上到下报顺序，可直接读表或点选标记。';
+  }
+  if(tandem&&!m.docked){
+    if(!m.focus)hints.play='任选一项开始。古代符文和双轴同步锁都完成后，继续两次磁吸放电。';
+    if(m.focus===1)hints.play='现场端描述图形，专家切到「符文表」查找共同列，从上到下报顺序。';
+    if(m.focus===2)hints.play=m.tab===1
+      ?'现场端拖纵轴避红区，专家拖横轴对准绿框。一起按「同步」，也可按 F（现场）和 J（专家），相差不超过 650 毫秒。'
+      :'专家点「同步锁」切换到横轴控制台。';
+  }
+  if(training&&!m.docked){
+    if(!m.focus)hints.play='任选一项开始。两项都完成后，继续两次磁吸放电。';
+    if(m.focus===1)hints.play='按专家口令短按或长按空格。方向键选姿态，拖动滑杆调角度，看倒计时松手。';
+    if(m.focus===2)hints.play=soundUnavailable?'声音未启用，请允许浏览器播放声音，再点「再听一次」。':
+      '电脑用三拍声音模拟振动。现场端报长短，专家查表。可反复播放，选好频段再锁定。';
   }
   const hint=paused?'模拟已暂停，点「继续」恢复操作。':!m.online?'已模拟断联，点「恢复连接」重新同步。':hints[m.phase];
   if($('#status').textContent!==hint)$('#status').textContent=hint;

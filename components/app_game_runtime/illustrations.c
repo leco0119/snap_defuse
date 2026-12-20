@@ -242,7 +242,7 @@ static void digit(panel_t *p,int x,int y,int width,int n,ink_t c)
         else box(p,xx-t/2,yy+pad-1,t,h-2*pad+3,2,ink);
     }
 }
-void timer(panel_t *p,int x,int y,uint32_t ms,int w,ink_t c)
+void timer_mmss(panel_t *p,int x,int y,uint32_t ms,int w,ink_t c)
 {
     unsigned tenths=(ms+99)/100;
     unsigned sec=tenths/10;
@@ -252,6 +252,12 @@ void timer(panel_t *p,int x,int y,uint32_t ms,int w,ink_t c)
     int dots=x+gap+(gap+w+w/2)/2;
     disk(p,dots,y+w*2/3-2,w/9+1,c);
     disk(p,dots,y+w*4/3-1,w/9+1,c);
+}
+void timer(panel_t *p,int x,int y,uint32_t ms,int w,ink_t c)
+{
+    timer_mmss(p,x,y,ms,w,c);
+    unsigned tenths=(ms+99)/100;
+    int gap=w+hi(7,w/3);
     int point=x+3*gap+w/2+w+8;
     disk(p,point,y+2*w-4,3,c);
     digit(p,point+8,y+2*(w-15),15,(int)(tenths%10),c);

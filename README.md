@@ -4,9 +4,9 @@
 
 [开发进展与实测](docs/progress.md) · [开发计划](docs/plan.md) · [搭建与测试](docs/development.md) · [符文密语](docs/m5-interaction.md) · [触觉脉冲](docs/tactile-interaction.md) · [双轴同步锁](docs/sync-interaction.md) · [终关设计](docs/dynamic-maze.md)
 
-**实机测试版 1.7.1** 已安装到两台 Mosaico。[双轴同步锁](docs/progress.md#171-双轴同步锁布局更新)现在可以左手调竖杆，右手按同步。
+**当前源码 [1.7.1](CMakeLists.txt)**，两台 Mosaico 已安装同版固件。[双轴同步锁](docs/progress.md#171-双轴同步锁布局更新)的现场端可以左手调竖杆、右手按同步，专家端的横杆移到了网格下方。
 
-> **公开源码 1.4.2** 支持接线、[激光防火墙](docs/m4-interaction.md)和[两次磁吸放电](docs/vent-interaction.md)。下文另收录开发版的双机实测与界面预览。符文、触觉和同步锁的代码尚未随本次文档更新发布。
+仓库包含全部六个试玩任务的源码、双屏模拟器和测试。接线、[激光防火墙](docs/m4-interaction.md)和[两次磁吸放电](docs/vent-interaction.md)之外，可直接查看[符文出题](components/app_game/runes.c)、[重力按钮与触觉脉冲](components/app_game/tactile.c)、[双轴同步锁](components/app_game/sync_lock.c)的实现。
 
 **[L5 双轴同步锁](docs/sync-interaction.md)** 在 1.7.0 首测时双机通关。 现场端控纵轴、看红区，专家端控横轴、看绿框。两人一起移动准星，倒数后同时按键。
 
@@ -81,7 +81,7 @@ Set-Location projects/snap_defuse
 
 点「04 磁吸终局」直接试玩两次放电。设备内的表格只读，画面下方四个按钮模拟真实吸合。两台屏幕在页面上的位置固定，方向以每块屏幕自身为准。
 
-### 开发版模拟器
+### 试玩符文、触觉和同步锁
 
 点「符文试玩」直接打开键盘与符文表。[查看操作说明](docs/m5-interaction.md)
 

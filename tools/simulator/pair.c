@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "pair.h"
+#include <math.h>
 
 void pair_init(pair_t *p, uint32_t seed)
 {
     *p = (pair_t){.track={-1,-1}};
     for (int i=0; i<2; i++) {
         sd_init_seeded(&p->peer[i].game,seed);
+        p->peer[i].game.tactile_enabled=true;
         snap_link_init(&p->links[i], i+1);
     }
 }
@@ -34,13 +36,14 @@ static void intent(pair_t *p, int side, uint8_t op, uint8_t value)
     sd_state_t *s = &p->peer[side].game.state;
     sd_input_t input = {s->round, ++p->seq[side], (uint8_t)side, op, value};
     sd_command_t wire;
-    sd_pack_command(input,s->fw.epoch,&wire);
+    sd_pack_command(input,s->mission==SD_TANDEM?s->sl.epoch:s->fw.epoch,&wire);
     if (sd_handle_command(&p->peer[p->authority],(uint8_t)side,&wire)) {
         if (op==SD_GATE && value) {
             p->hold=wire;
             p->last_hold=p->now;
         }
         if (op==SD_HOME || op==SD_RETRY || op==SD_SWAP) {
+            p->roll_target=p->pitch_target=0;
             for (int i=0;i<2;i++) p->touch[i]=(sd_touch_t){0};
         }
         sync_pair(p);
@@ -64,11 +67,29 @@ static void update_pair(pair_t *p, uint32_t dt)
         touch->held=0;
         touch->cancelled=true;
     }
-    unsigned interval=s->fw.gate?FW_REFRESH_MS:SD_STATE_MS;
+    unsigned interval=sd_in_sync(s)?SL_REFRESH_MS:s->fw.gate?FW_REFRESH_MS:SD_STATE_MS;
     if (phase!=s->phase || note!=s->note || can_snap!=s->can_snap ||
         gate!=s->fw.gate || !dt || p->now-p->sent>=interval ||
         (cool_a && !s->fw.cool_ms[0]) || (cool_b && !s->fw.cool_ms[1]))
         sync_pair(p);
+}
+
+/* Gravity in screen coordinates: right, forward, face up. Ignore free fall. */
+void pair_imu(pair_t *p, float x, float y, float z)
+{
+    const sd_state_t *s=owner(p);
+    if (p->offline || p->paused || s->mission!=SD_TACTILE || s->phase!=SD_PLAY ||
+        s->focus!=1 || !isfinite(x) || !isfinite(y) || !isfinite(z) ||
+        z<0 || x*x+y*y+z*z<0.01f) return;
+    const double degrees=57.295779513;
+    p->roll_target=(int)lround(atan2(x,z)*degrees);
+    p->pitch_target=(int)lround(atan2(y,hypot(x,z))*degrees);
+}
+
+static int8_t tilt_towards(int current,int target)
+{
+    const int step=5; /* 150 degrees/s at 30 Hz. */
+    return (int8_t)(current<target-step?current+step:current>target+step?current-step:target);
 }
 
 void pair_tick(pair_t *p)
@@ -81,6 +102,11 @@ void pair_tick(pair_t *p)
     for (int i=0;i<2;i++) {
         if (p->now>=SD_CAL_MS) p->links[i].calibration=SNAP_CAL_READY;
         if (!p->offline && p->tick%7==0) snap_link_on_rx(&p->links[i],2-i,-46,p->now);
+    }
+    sd_state_t *s=owner(p);
+    if (s->phase==SD_PLAY && s->mission==SD_TACTILE && s->focus==1) {
+        s->tp.roll=tilt_towards(s->tp.roll,p->roll_target);
+        s->tp.pitch=tilt_towards(s->tp.pitch,p->pitch_target);
     }
     update_pair(p,dt);
 }
@@ -212,17 +238,25 @@ void pair_control(pair_t *p, int code)
     else if (code==38) pair_init(p,SD_EXAMPLE_SEED); /* Stable replay from calibration. */
     else if (code==39) demo(p,2,SD_EXAMPLE_SEED);
     else if (code==40) redeal(p);
-    else if (code==42) {
-        demo(p,1,sd_next_seed(owner(p)->seed));
-        intent(p,0,SD_MISSION,1);
+    else if (code==42 || (code>=44 && code<=49)) {
+        /* 46 and 47 open the two halves of the same seeded training round. */
+        demo(p,1,code==46 || code==47 || code==49?40:sd_next_seed(owner(p)->seed));
+        unsigned mission=code>=48?SD_TANDEM:code>=45?SD_TACTILE:code==44?SD_RUNES:SD_FIREWALL;
+        for (unsigned i=0;i<mission;i++) intent(p,0,SD_MISSION,0);
         intent(p,0,SD_READY,1);
         intent(p,1,SD_READY,1);
         separate(p);
-        intent(p,0,SD_OPEN,2);
-        p->touch[1].tab=1;
+        unsigned tab=mission==SD_TACTILE && code!=47?0:1;
+        intent(p,0,SD_OPEN,(uint8_t)(tab+1));
+        p->touch[1].tab=tab;
     }
-    else if (code==43) demo(p,1,40); /* Reproducible firewall walkthrough. */
+    else if (code==43) demo(p,1,40); /* Reproducible lobby for module walkthroughs. */
     else if (code==41 || code==SD_OFFLINE) {
+        tp_cancel(&owner(p)->tp);
+        if (code==41 && sd_in_sync(owner(p))) {
+            sl_cancel(&owner(p)->sl);
+            sync_pair(p);
+        }
         for(int i=0;i<2;i++) {
             if(p->touch[i].held && code==41) intent(p,i,SD_GATE,FW_SHUT);
             p->touch[i].held=0;

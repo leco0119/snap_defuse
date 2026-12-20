@@ -13,10 +13,12 @@ typedef struct {
     unsigned authority, session, tick, now, sent, seq[2], offline_ms, last_hold;
     sd_command_t hold;
     int track[2];
+    int roll_target, pitch_target; /* Simulated board tilt in degrees. */
     bool offline, paused;
 } pair_t;
 
 void pair_init(pair_t *p, uint32_t seed);
 void pair_tick(pair_t *p);
 void pair_control(pair_t *p, int code);
+void pair_imu(pair_t *p, float x, float y, float z);
 void pair_pointer(pair_t *p, int track, int x, int y, bool pressed);
