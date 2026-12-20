@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="172" height="48" viewBox="0 0 172 48" role="img" aria-label="下载固件 2.1.1">
+  <rect y="4" width="172" height="44" rx="12" fill="#B4561E"/>
+  <rect x="1" y="1" width="170" height="42" rx="11" fill="#FFA43E" stroke="#FFBF76" stroke-width="2"/>
+  <g fill="none" stroke="#060C13" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M26 12v13m-5-5 5 5 5-5M17 26v3q0 2 2 2h14q2 0 2-2v-3"/>
+  </g>
+  <text x="46" y="28" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="17" font-weight="750" fill="#060C13">下载固件 2.1.1</text>
+</svg>

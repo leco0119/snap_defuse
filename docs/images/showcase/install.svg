@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="48" viewBox="0 0 128 48" role="img" aria-label="安装指南">
+  <rect y="4" width="128" height="44" rx="12" fill="#127F86"/>
+  <rect x="1" y="1" width="126" height="42" rx="11" fill="#0A2436" stroke="#46EFCF" stroke-width="2"/>
+  <path d="M25 15q-4-2-10-1v16q6-1 10 1 4-2 10-1V14q-6-1-10 1v16" fill="none" stroke="#46EFCF" stroke-width="2.2" stroke-linejoin="round"/>
+  <text x="45" y="28" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="17" font-weight="750" fill="#46EFCF">安装指南</text>
+</svg>

@@ -1,73 +1,139 @@
-# 咔嗒拆弹 · Snap & Defuse
+<h1 align="center">咔嗒拆弹 · Snap&nbsp;&amp;&nbsp;Defuse</h1>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/showcase/pairing.png">
+    <img src="docs/images/showcase/pairing.webp" width="960" alt="咔嗒拆弹组队首页，橙色和青色机器人在两块 Mosaico 屏幕上等待吸合">
+  </picture>
+</p>
+
+<p align="center"><strong>两个人，两块屏。吸合组队，拉开计时。</strong></p>
+
+<p align="center">
+  <a href="https://github.com/leco0119/snap_defuse/releases/download/v2.1.1/snap_defuse-2.1.1.irisfw"><img src="docs/images/showcase/download.svg" width="172" alt="下载固件 2.1.1"></a>&nbsp;&nbsp;<a href="docs/install.md"><img src="docs/images/showcase/install.svg" width="128" alt="安装指南"></a>
+</p>
+
+<p align="center">
+  <a href="docs/development.md">在电脑上试玩</a>　·　<a href="docs/play.md">玩家手册</a>　·　<a href="docs/maze.md">六张迷宫地图</a>
+</p>
 
 ## 项目简介
 
-**两台 Mosaico，两个人，一枚正在倒计时的炸弹。** 你拿着拆弹面板，搭档拿着专家手册。把两台设备吸在一起组队，拉开就开始计时。最后，两个人还要把各自的设备拼对两次，才能安全放电。
+**你看得见炸弹，搭档看得懂手册。** 《咔嗒拆弹》是一款为两台 ESP-Mosaico 设计的中文双人合作解谜游戏。试着只看自己的屏幕，靠说话、触摸、倾斜和磁吸，在倒计时结束前一起拆弹。两台设备通过 ESP-NOW 直接通信，玩的时候不需要路由器、手机或电脑。
 
-《咔嗒拆弹》是一款中文双人合作解谜游戏。两台设备通过 ESP-NOW 直接通信，游玩时不需要路由器、手机或电脑。
-
-**[下载正式首发固件 2.1.1](https://github.com/leco0119/snap_defuse/releases/download/v2.1.1/snap_defuse-2.1.1.irisfw)** · [安装指南](docs/install.md) · [玩家手册](docs/play.md) · [在电脑上试玩](docs/development.md)
-
-![同一道四线题。左边的现场端能剪线，右边的专家端有判断剪哪根的规则](docs/images/wires.png)
-
-> **现场**　「四根线，从上到下红、白、红、蓝。」
->
-> **专家**　「编号最后一位是几？」
->
-> **现场**　「9。」
->
-> **专家**　「剪最后一根红线，从上往下第三根。」
-
-## 设计理念
-
-两块 **480 × 480** 的方屏分别是一台拆弹仪和一本电子手册。界面借用了仪表盘的七段数码管、带压边的实体按键和工程图纸的方格，让玩家一眼分清自己负责什么、哪里能动、什么需要马上处理。
-
-![现场端琥珀橙 #FFA43E，专家端薄荷青 #46EFCF。文字用象牙白，操控焦点用亮蓝，进行中用黄色，完成用绿色，警报用红色](docs/images/palette.svg)
-
-- **角色与状态**　现场端用深色点阵、琥珀橙和闪电图标，专家端用蓝色方格、薄荷青和书本图标。两端共用一套状态色。放电核心采用红、白、紫三色，旁边写明颜色名称。FRK 圆灯表示题目条件，三格信号条单独表示联网状态。
-- **字体与计时**　中文采用 Noto Sans SC，字重 750。字号以 40、28、22、18、15 px 为五档基准，分别用于大字、标题、小标题、正文和注释。倒计时单独绘制七段数字，在剩余 30 秒时从暖白转红。
-- **布局与触控**　以 8 px 为间距单位，外边距基准为 24 px，标签、按键和卡片分别采用 6、12、20 px 的基准圆角。双轴同步锁把竖杆放在现场端左侧，横杆放在专家端下方，让手指避开准星和同步键。
-
-[配色与排版常量](components/app_game_runtime/sd_theme.h) · [角色底纹](components/app_game_runtime/paint.c) · [字形生成](assets_src/prepare_type.py) · [数码计时器](components/app_game_runtime/illustrations.c)
+| [十关战役](docs/play.md#十关战役) | [自由挑战](docs/play.md#自己出题) | [红外迷宫](docs/maze.md) |
+| :--- | :--- | :--- |
+| 从接线起步，最后挑战四个模块、零失误通关。 | 自选两到四个模块，用四位挑战码约朋友比时间。 | 六张图任选。一个人控上下，一个人控左右。 |
 
 ## 核心玩法
 
-在「激光防火墙」里，现场端看得见巡逻激光，专家端看得见墙。专家按住开关，现场才有机会穿过闸门。到了「红外迷宫」，两人看到同一幅地图，却各自只能控制一个方向。
+### 第一道题，你会剪第几根？
 
-![左屏专家端向右倾，右屏现场端向前倾。两个方向合起来，小球跟着青框向右上方移动](docs/images/maze/escort.png)
+> **现场**　「从上往下，红、白、红、蓝。」
+>
+> **专家**　「等等，编号最后一位是几？」
 
-| ESP-Mosaico 的能力 | 两个人怎样用它玩 |
-| --- | --- |
-| [双磁力计与磁吸边识别](components/app_link/README.md) | 每台用两颗 BMM150 感知磁场变化。吸合组队，拉开计时。解完题后互报核心颜色，各查自己的表，分别完成左右和上下两次对接。两人都查到右边时，把一台转半圈，右边贴右边。 |
-| [ESP-NOW 近距离通信](components/app_game_sync/README.md) | 两台直接交换操作和对局状态。专家按住闸门，现场走格子。双轴同步锁里两人各拖一根滑杆，对准后要在 650 毫秒内先后按下同步键。 |
-| [触摸屏与手势](components/app_game_runtime/README.md) | 短划剪断导线，按专家口令点亮符文。无线组队时，两人各自向查到的边滑动，松手时间相差不超过 1.5 秒就能完成一次放电。 |
-| [IMU 加速度计](components/app_play/motion.c) | 重力按钮根据倾角和松手时机判定。红外迷宫里，现场端压低上沿让球向上滚，专家端压低右沿让球向右滚。两人一起放平，才能把球停在铜环里。 |
-| [振动马达与扬声器](components/app_play/README.md) | 现场端感受三拍长短，专家查表解出频段。关闭振动时用灯光传达节拍。最后 10 秒，现场端每秒响一声。 |
-| [ESP 硬件随机数](components/app_play/app_play.c) | 战役后五关在大厅只显示难度组合。开局时现场端随机抽取模块，把随机种子发给专家端。两台据此生成同一道题，分别显示面板和手册。 |
-| [NVS 本地存储](components/app_play/score_store.c) | 断电后保留成绩和偏好。换搭档时，两台按关卡分别合并最快用时与最高星级，跑得更快的一局不会抹掉之前拿到的三星。 |
+左屏有编号，右屏有规则。从上往下读，遇到第一条符合的就停。
 
-可以从[十关战役](docs/play.md#十关战役)开始，也能直接挑一张[红外迷宫地图](docs/maze.md)练配合。通过第 05 关后会解锁[自由挑战](docs/play.md#自己出题)，从七类模块中选两到四项，用四位挑战码把同一局分享给朋友。
+![左屏是四根彩线和编号 S39-3A9，右屏是专家的四线规则表](docs/images/wires.png)
+
+<details>
+<summary><strong>想好了吗？展开看剪线结果</strong></summary>
+
+**剪第三根。** 编号末位是 9，面板上有两根红线。手册第一条说的是「最后一条红线」，所以要剪第三根。沿着它横划一小段，看到「松手剪断」就松手。
+
+![第三根红线从中间断开，现场端显示已完成，专家端进入放电](docs/images/showcase/answer.png)
+
+</details>
+
+### 换一块面板，换一种配合
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<a href="docs/images/showcase/runes.png"><img src="docs/images/showcase/runes.png" alt="现场端的四枚符文和专家端标出顺序的符文表"></a>
+<p><strong>古代符文</strong>　「沙漏后面是锚。」</p>
+现场描述四个图案，专家找出包含它们的那一列，报出顺序。只有现场端需要点按符文。
+</td>
+<td width="50%" valign="top">
+<a href="docs/images/showcase/gate.png"><img src="docs/images/showcase/gate.png" alt="专家按住 A 门开关，现场端的机器人正穿过闸门"></a>
+<p><strong>激光防火墙</strong>　「先别松，我还在门里！」</p>
+现场看得见巡逻激光，专家看得见墙。通过 ESP-NOW 同步开关，专家按住闸门，现场趁机穿过。
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="docs/images/showcase/gravity.png"><img src="docs/images/showcase/gravity.png" alt="现场按住黄色按钮，专家根据绿色灯带查倾角和松手时机"></a>
+<p><strong>重力按钮</strong>　「往前倾，看到 2 就松手。」</p>
+现场按住按钮，报出灯带颜色。专家指挥方向、角度和松手时机，IMU 加速度计读取真实倾角。
+</td>
+<td width="50%" valign="top">
+<a href="docs/images/showcase/pulse.png"><img src="docs/images/showcase/pulse.png" alt="现场选择频段，专家查三拍长短和两项频段加成"></a>
+<p><strong>触觉脉冲</strong>　「短、长、长。灯是亮的。」</p>
+现场用手感受马达的三拍振动。专家查节奏，再核对 FRK 圆灯和编号，算出最终频段。关闭振动时可看灯光。
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="docs/images/showcase/sync.png"><img src="docs/images/showcase/sync.png" alt="现场端看到红色障碍与竖杆，专家端看到绿色目标与横杆"></a>
+<p><strong>双轴同步锁</strong>　「再往左一点。停！」</p>
+现场拖竖杆避开红区，专家拖横杆对准绿框。准星到位后，两人按下同步键的时间最多相差 650 毫秒。
+</td>
+<td width="50%" valign="top">
+<a href="docs/images/showcase/discharge.png"><img src="docs/images/showcase/discharge.png" alt="双方互报紫色和红色核心，零失误时两台都查到左边"></a>
+<p><strong>双人放电</strong>　「你也是左边？我转半圈。」</p>
+每台用两颗 BMM150 磁力计识别贴合边。互报颜色，各自查表。第一次接对只完成一半，分开后再来一次。
+</td>
+</tr>
+</table>
+
+### 红外迷宫，两个人控制同一颗球
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/showcase/rotor.png">
+    <img src="docs/images/showcase/rotor.webp" width="960" alt="旋转风车双屏演示，两人倾斜设备让球穿过旋转光束，停稳点亮铜环，到达右上角并同步断电">
+  </picture>
+</p>
+
+**「我往上，你往右。进铜环，一起放平。」** 现场端压低上沿，专家端压低右沿，球就会斜着向右上滚。球停下了，激光还在转。等风车叶片划过，再一起冲向闪电标记，同步按下断电键。
+
+[挑一张图练习](docs/maze.md#六张地图) · [查看移动安全区的走法](docs/maze.md#06-移动安全区)
 
 ## 如何使用
 
-1. 按[安装指南](docs/install.md)给两台 Mosaico 装上同一份固件。分开放平，等两边显示「校准完成」。
-2. 将两台设备侧边吸合。橙色是现场端，青色是专家端。第一次建议选择「01 接线初训」，也可以先交换角色。
-3. 两人都点「准备就绪」，再拉开设备。现场端报线色，专家端从上往下查第一条符合的规则。沿目标线短划，看到「松手剪断」就松手。
-4. 两块面板都完成后，按屏幕提示放电两次。想用滑动代替磁吸，可以在配对页分别长按「无线组队」1.5 秒。
+1. **装好两台。** 按[安装指南](docs/install.md)逐台安装[正式版 2.1.1](https://github.com/leco0119/snap_defuse/releases/tag/v2.1.1)。分开放平，等两台都显示「校准完成」。手边没有设备也可以用[双屏模拟器](docs/development.md)试玩。
+2. **吸合选关。** 侧边吸合后，橙色是现场端，青色是专家端。第一次建议选「01 接线初训」。想直接玩上面的风车，从 01 向左翻一次，再点地图 04。
+3. **准备，拉开。** 两边都点「准备就绪」，再拉开设备。战役后五关在大厅只展示难度组合。开局时现场端用 ESP 硬件随机数抽题，两台用相同的种子生成面板和手册。
+4. **最后两次放电。** 现场端在最后 10 秒会每秒响一声。解完所有模块，互报核心颜色，查表完成[两次放电](docs/play.md#两次放电)。迷宫单图练习在同步断电后结束。
 
-[两次放电图解](docs/play.md#两次放电) · [关卡和评分](docs/play.md#十关战役) · [双屏模拟器与源码构建](docs/development.md)
+**无线组队**　配对页上两人分别长按「无线组队」1.5 秒。放电时向查到的边滑动，两人松手相差不超过 1.5 秒。
+
+**换搭档再玩**　NVS 在设备上保存成绩和偏好。重新组队时分别合并最快用时和最高星级。通过第 05 关后，现场端还可以在大厅打开「自由」，自己出题。
+
+## 设计理念
+
+两块 **480 × 480** 方屏分别是一台拆弹仪和一本电子手册。现场端用深色点阵、琥珀橙和闪电图标，专家端用蓝色图纸方格、薄荷青和书本图标。两边共用一套状态色。
+
+![现场端琥珀橙，专家端薄荷青。文字用象牙白，操控焦点用亮蓝，进行中用黄色，完成用绿色，警报用红色](docs/images/palette.svg)
+
+| 设计规范 | 在屏幕上怎样使用 |
+| --- | --- |
+| [颜色与形状](components/app_game_runtime/sd_theme.h) | 放电核心用红、白、紫三色，旁边写明颜色名。FRK 用圆灯，联网用三格信号条。 |
+| [字体](assets_src/prepare_type.py)与[计时器](components/app_game_runtime/illustrations.c) | Noto Sans SC，字重 750。以 40、28、22、18、15 px 为五档字号。倒计时单独绘制七段数字，剩余 30 秒时由暖白转红。 |
+| [布局与触控](components/app_game_runtime/sync_view.c) | 间距基准 8 px，外边距基准 24 px，标签、按键、卡片的基准圆角为 6、12、20 px。竖杆放左侧，横杆放下方，手指避开准星和同步键。 |
 
 ## 从哪里读代码
 
-第一次读代码，可以跟着一次剪线走。先看屏幕怎样接收手势，再看谁判断对错，最后看搭档怎样收到结果。
+想跟着第一道接线题读源码，可以从 [触摸手势](components/app_game_runtime/screens.c) 进入 [接线规则](components/app_game/wires.c)，再看 [对局状态机](components/app_game/app_game.c) 怎样记录断线和失误。
 
-| 想了解什么 | 从这里开始 |
+| 想了解什么 | 代码入口 |
 | --- | --- |
-| 一局游戏怎么启动 | [程序入口](main/main.c) → [设备主循环](components/app_play/app_play.c) |
-| 怎样画出两块屏幕，怎样把滑动变成操作 | [界面与输入](components/app_game_runtime/README.md) |
-| 剪哪根线，怎样抽题和结算 | [接线规则](components/app_game/wires.c) → [对局状态机](components/app_game/README.md) |
-| 两个人怎样控制同一颗球 | [运动与碰撞](components/app_game/maze.c) · [六张地图](components/app_game/maze_maps.c) |
-| 两台设备如何组队并保持一致 | [磁吸与无线链路](components/app_link/README.md) · [对局同步](components/app_game_sync/README.md) |
+| 设备如何启动游戏 | [程序入口](main/main.c) · [设备主循环](components/app_play/app_play.c) · [声音](components/app_play/sound.c) |
+| 两端怎样组队、同步和保存成绩 | [磁吸识别](components/app_link/README.md) · [对局同步](components/app_game_sync/README.md) · [NVS 存档](components/app_play/score_store.c) |
+| 怎样出题、绘制两种角色的画面 | [抽题与挑战码](components/app_game/operations.c) · [界面与手势](components/app_game_runtime/README.md) · [角色底纹](components/app_game_runtime/paint.c) |
+| 倾斜设备时，小球如何穿过激光 | [倾角](components/app_play/motion.c) · [运动和碰撞](components/app_game/maze.c) · [六张地图](components/app_game/maze_maps.c) |
+| 如何在电脑上运行和构建 | [开发指南](docs/development.md) · [双屏模拟器](tools/simulator/pair.c) |
 
 ## 项目许可
 
