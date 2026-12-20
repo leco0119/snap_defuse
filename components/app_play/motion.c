@@ -59,6 +59,16 @@ bool motion_align_right(motion_t *m, uint32_t now)
     if (fabsf(x)>=0.45f && fabsf(y)<0.24f) m->right_axis=x<0?-1:1;
     else if (fabsf(y)>=0.45f && fabsf(x)<0.24f) m->right_axis=y<0?-2:2;
     else return false;
+    m->aligned=true;
     project(m);
     return true;
+}
+
+int motion_maze_angle(const motion_t *m, bool field)
+{
+    /* With the stock S31 mounting, lowering the top gives -Y and lowering
+       the right gives -X. An explicit right-down calibration already maps
+       both axes to the screen. Keep the gravity-button projection intact. */
+    int angle=field?m->pitch:m->roll;
+    return m->aligned?angle:-angle;
 }

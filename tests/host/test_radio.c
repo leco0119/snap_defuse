@@ -60,7 +60,7 @@ static void check(unsigned phase,unsigned agent)
     }
     CHECK(state(0)->seed==state(1)->seed && state(0)->strikes==state(1)->strikes);
     CHECK(state(0)->vents==state(1)->vents && state(0)->can_snap==state(1)->can_snap);
-    CHECK(!memcmp(state(0)->puzzle.wires,state(1)->puzzle.wires,8));
+    CHECK(!memcmp(state(0)->puzzle.wires,state(1)->puzzle.wires,sizeof state(0)->puzzle.wires));
 }
 
 static void tandem(void)
@@ -72,6 +72,7 @@ static void tandem(void)
     input(0,SD_HOME,0);
     run(400);
     check(SD_LOBBY,1);
+    input(1,SD_MISSION,0); /* L4 */
     input(1,SD_MISSION,0);
     run(300);
     CHECK(state(0)->mission==SD_TANDEM);
@@ -133,6 +134,250 @@ static void tandem(void)
     check(SD_PLAY,1);
     CHECK(state(0)->solved==2 && state(1)->solved==2 && !state(1)->strikes);
     CHECK(!f->first && !e->first && f->delta_ms==e->delta_ms && f->delta_ms<=SL_WINDOW_MS);
+}
+
+/* Real KG envelopes with dropped deliveries and duplicate packets. Exercise
+   two unrelated epochs in the same mission after a role handoff. */
+static void combo_radio(void)
+{
+    for (unsigned i=0;i<2;i++) {
+        snap_link_init(link+i,11+i);
+        link[i].calibration=SNAP_CAL_READY;
+        sd_radio_init(r+i,boot[i],758,now);
+    }
+    run(50);
+    dock(130,SNAP_EDGE_RIGHT);
+    run(550);
+    check(SD_LOBBY,0);
+    for(unsigned i=SD_MISSIONS+1;i>sd_level(SD_CRITICAL)-1;--i) input(0,SD_MISSION,1);
+    run(350);
+    CHECK(state(1)->mission==SD_CRITICAL);
+    drop[0]=2;
+    input(0,SD_SWAP,0);
+    run(800);
+    check(SD_LOBBY,1);
+    input(1,SD_READY,1);
+    input(0,SD_READY,1);
+    run(400);
+    pull();
+    run(1050);
+    check(SD_PLAY,1);
+    sd_state_t *f=state(1),*e=state(0);
+    input(1,SD_OPEN,2);
+    drop[1]=2;
+    input(1,SD_SWIPE,5);
+    run(1300);
+    CHECK(f->strikes==1 && e->cut[1]==16);
+    input(1,SD_BACK,0);
+    input(1,SD_OPEN,3);
+    run(250);
+    input(0,SD_CHART,(uint8_t)(e->fw.layout+1));
+    run(250);
+    CHECK(fw_matched(&f->fw) && fw_matched(&e->fw));
+    input(1,SD_MOVE,FW_RIGHT);
+    run(300);
+    input(0,SD_GATE,FW_A);
+    run(140);
+    CHECK(f->fw.gate==FW_A && e->fw.gate==FW_A);
+    input(1,SD_MOVE,FW_RIGHT);
+    drop[0]=drop[1]=40;
+    run(1100);
+    CHECK(!f->fw.gate && f->fw.pos==16 && !r[0].online && !r[1].online);
+    drop[0]=drop[1]=0;
+    run(1000);
+    check(SD_PLAY,1);
+    CHECK(e->fw.pos==16 && !e->fw.gate && f->fw.epoch==e->fw.epoch);
+    input(1,SD_BACK,0);
+    input(1,SD_OPEN,4);
+    run(320);
+    CHECK(sd_in_sync(e) && e->sl.epoch!=e->fw.epoch);
+    drop[0]=drop[1]=4;
+    input(0,SD_AXIS,15);
+    run(600);
+    CHECK(e->sl.x==15 && f->sl.x==15 && e->fw.pos==16 && e->cut[1]==16);
+    input(0,SD_TRIGGER,0);
+    run(200);
+    CHECK(e->sl.first==SL_EXPERT && f->sl.first==SL_EXPERT);
+    input(1,SD_BACK,0);
+    run(280);
+    CHECK(!e->sl.first && !f->sl.first);
+    input(1,SD_OPEN,2);
+    input(1,SD_SWIPE,1);
+    run(1400);
+    CHECK(f->solved==2 && e->solved==2 && f->strikes==1 && e->cut[1]==17);
+    CHECK(f->split[1] && f->split[2] && f->split[3] && !memcmp(f->split,e->split,sizeof f->split));
+}
+
+/* Simulate the board's 10 ms task with independent, replaceable IMU
+   samples. Every delivered envelope is also replayed once by run(). */
+static void lean(unsigned field,int x,int y,unsigned ms)
+{
+    while(ms) {
+        unsigned step=ms>SD_MAZE_FRAME_MS?SD_MAZE_FRAME_MS:ms;
+        if(state(field)->maze.phase<MZ_DOCKED)
+            input(field,SD_AXIS,(uint8_t)(MZ_LIMIT+y));
+        if(state(1-field)->maze.phase<MZ_DOCKED)
+            input(1-field,SD_AXIS,(uint8_t)(MZ_LIMIT+x));
+        run(step);
+        ms-=step;
+    }
+}
+
+static void maze_radio(unsigned field)
+{
+    unsigned expert=1-field;
+    for (unsigned i=0;i<2;i++) {
+        snap_link_init(link+i,11+i);
+        link[i].calibration=SNAP_CAL_READY;
+        sd_radio_init(r+i,boot[i],40,now);
+    }
+    run(50);
+    dock(222,SNAP_EDGE_RIGHT);
+    run(500);
+    check(SD_LOBBY,0);
+    input(0,SD_MISSION,1);
+    run(200);
+    CHECK(state(1)->mission==SD_FINAL && state(1)->maze.practice);
+    if(field) {
+        input(0,SD_SWAP,0);
+        run(400);
+    }
+    check(SD_LOBBY,field);
+    input(field,SD_MISSION,1);
+    run(200);
+    CHECK(state(expert)->mission==SD_RUSH);
+    input(field,SD_MISSION,1);
+    run(200);
+    CHECK(state(expert)->mission==SD_FINAL && !state(expert)->maze.practice);
+    input(field,SD_MISSION,0);
+    input(field,SD_MISSION,0);
+    run(200);
+    input(field,SD_READY,1); input(expert,SD_READY,1);
+    run(450);
+    check(SD_ARMED,field);
+    pull();
+    run(900);
+    check(SD_PLAY,field);
+    mz_state_t *m=&state(field)->maze,*e=&state(expert)->maze;
+    CHECK(m->practice && e->practice && sd_in_maze(state(expert)) && !m->clock);
+    CHECK(!sd_radio_input(r+field,1,SD_AXIS,41,now));
+    CHECK(!sd_radio_input(r+expert,1,SD_TRIGGER,0,now));
+    /* One sensor levels far too early, then goes silent. */
+    input(field,SD_AXIS,MZ_LIMIT);
+    run(310);
+    input(expert,SD_AXIS,MZ_LIMIT);
+    run(80);
+    CHECK(!m->hold && !m->clock);
+    lean(field,0,0,400);
+    CHECK(m->phase==MZ_MOVING && e->phase==MZ_MOVING);
+    unsigned epoch=state(field)->sl.epoch;
+    drop[expert]=1;
+    lean(field,16,0,40);
+    CHECK(m->x==MZ_START_X*MZ_UNIT);
+    lean(field,16,0,80);
+    CHECK(m->x>MZ_START_X*MZ_UNIT && m->horizontal==16 && e->horizontal==16);
+    for(int i=0;i<6;i++) { input(field,SD_AXIS,MZ_LIMIT); run(40); }
+    CHECK(m->phase==MZ_CENTER && state(field)->sl.epoch!=epoch);
+    unsigned clock=m->clock;
+    run(500);
+    CHECK(m->clock==clock && e->clock==clock);
+    lean(field,0,0,400);
+    lean(field,20,0,1220);
+    CHECK(m->phase==MZ_HIT && m->hit==MZ_INFRARED && e->hit==m->hit);
+    CHECK(e->clock==m->clock && e->x==m->x && e->y==m->y);
+    lean(field,0,0,1400);
+    CHECK(!m->hit && !e->hit && m->x==MZ_START_X*MZ_UNIT);
+    /* A full 16 degree run with radio delivery on both roles. */
+    lean(field,0,16,850);
+    for(unsigned i=0;i<810 && (m->clock>1160 || m->clock<1140);i++) lean(field,0,0,10);
+    CHECK(m->clock>=1140 && m->clock<=1160);
+    lean(field,16,0,1820);
+    lean(field,0,0,500);
+    CHECK(m->relay && e->relay && !m->hit);
+    lean(field,16,16,1370);
+    lean(field,16,0,930);
+    lean(field,0,0,520);
+    CHECK(m->phase==MZ_DOCKED && e->phase==MZ_DOCKED);
+    CHECK(!sd_radio_input(r+expert,1,SD_AXIS,20,now));
+    input(expert,SD_TRIGGER,0);
+    drop[expert]=2;
+    run(200);
+    CHECK(state(field)->sl.first==SL_EXPERT && !r[expert].pending);
+    input(field,SD_TRIGGER,0);
+    run(150);
+    CHECK(m->phase==MZ_DONE && e->phase==MZ_DONE && !state(field)->solved);
+    dock(223,SNAP_EDGE_RIGHT);
+    run(350);
+    check(SD_LOBBY,field);
+    CHECK(state(expert)->round==2 && e->practice && !state(expert)->ready && !e->x);
+    CHECK(!sd_radio_input(r+expert,1,SD_TRIGGER,0,now));
+    input(field,SD_MISSION,0);
+    run(250);
+    CHECK(state(expert)->mission==SD_TRAINING && !e->practice);
+}
+
+static void wireless_radio(void)
+{
+    for (unsigned i=0;i<2;i++) {
+        snap_link_init(link+i,201+i);
+        link[i].partner_id=202-i;
+        link[i].calibration=SNAP_CAL_FAILED;
+        link[i].manual_session=99+i;
+        sd_radio_init(r+i,boot[i],40,now);
+        drop[i]=0;
+    }
+    run(500);
+    CHECK(!r[0].online && !r[1].online && state(0)->phase==SD_PAIR);
+    link[1].manual_session=99;
+    r[1].progress.book.profile.time_cs[SD_TANDEM]=4250;
+    r[1].progress.book.profile.stars[SD_TANDEM]=3;
+    run(1000);
+    check(SD_LOBBY,0);
+    CHECK(r[0].progress.exchange.matched && r[1].progress.exchange.matched);
+    CHECK(state(0)->unlocked && state(1)->unlocked && state(0)->manual && state(1)->manual);
+    input(1,SD_MENU,SD_SETUP);
+    drop[1]=2;
+    run(500);
+    CHECK(state(0)->menu==SD_SETUP && state(1)->menu==SD_SETUP);
+    /* Queue the expert's toggle against a stale screen, then change
+       two other controls locally before the first packet arrives. */
+    input(1,SD_PREFERENCE,sd_preference(SD_NO_MOTOR,SD_NO_MOTOR));
+    input(0,SD_PREFERENCE,sd_preference(SD_VOLUME_BITS,SD_VOLUME_BITS));
+    input(0,SD_PREFERENCE,sd_preference(SD_SHOW_TIME,SD_SHOW_TIME));
+    drop[0]=2;
+    run(500);
+    CHECK(state(0)->options==15 && state(1)->options==15);
+    input(0,SD_MENU,SD_MAIN);
+    run(250);
+    input(0,SD_SWAP,0);
+    run(400);
+    check(SD_LOBBY,1);
+    input(1,SD_READY,1);
+    input(0,SD_READY,1);
+    run(1100);
+    check(SD_PLAY,1);
+    CHECK(state(1)->options==15 && state(1)->manual);
+    for (unsigned panel=1;panel<=2;panel++) {
+        input(1,SD_OPEN,(uint8_t)panel);
+        input(1,SD_SWIPE,sd_choice(&state(1)->puzzle,panel).number);
+        run(1200);
+    }
+    check(SD_VENT,1);
+    for(unsigned j=0;j<2;j++) {
+        sd_vent_t q=sd_vent_deal(state(1)->seed,j);
+        uint8_t expert=(uint8_t)(12*j+sd_vent_edge(q,false,q.field,0));
+        uint8_t field=(uint8_t)(12*j+sd_vent_edge(q,true,q.expert,0));
+        input(0,SD_LATCH,expert);
+        drop[0]=1;
+        run(300);
+        CHECK(state(0)->latch && state(0)->latch==state(1)->latch);
+        input(1,SD_LATCH,field);
+        run(1200);
+        CHECK(!state(0)->latch && state(0)->vents==j+1);
+    }
+    check(SD_RESULT,1);
+    CHECK(!state(1)->strikes && state(0)->result==SD_CLEAR);
+    CHECK(!link[0].docked && !link[1].dock_count && r[1].progress.exchange.matched);
 }
 
 int main(void)
@@ -238,6 +483,8 @@ int main(void)
     run(220);
     input(0,SD_MISSION,0);
     run(220);
+    input(0,SD_MISSION,0);
+    run(220);
     input(0,SD_READY,1);
     input(1,SD_READY,1);
     run(200);
@@ -245,6 +492,11 @@ int main(void)
     input(0,SD_OPEN,2);
     run(220);
     CHECK(sd_in_map(state(1)));
+    CHECK(!sd_radio_input(&r[1],state(1)->round,SD_GATE,FW_A,now));
+    input(1,SD_CHART,(uint8_t)(state(1)->fw.layout+1));
+    drop[1]=1;
+    run(320);
+    CHECK(fw_matched(&state(0)->fw) && fw_matched(&state(1)->fw) && !r[1].pending);
     input(1,SD_GATE,FW_A);
     drop[1]=2;
     run(1200);
@@ -284,7 +536,8 @@ int main(void)
     input(1,SD_HOME,0);
     run(500);
     check(SD_LOBBY,0);
-    input(0,SD_MISSION,0);
+    input(0,SD_MISSION,1);
+    input(0,SD_MISSION,1);
     run(300);
     CHECK(state(1)->mission==SD_RUNES);
     input(0,SD_READY,1);
@@ -377,6 +630,10 @@ int main(void)
     check(SD_VENT,1);
     CHECK(state(0)->solved==3 && !state(0)->strikes && !state(0)->tp.pressed);
     tandem();
+    combo_radio();
+    maze_radio(0);
+    maze_radio(1);
+    wireless_radio();
     printf("radio passed, %u dropped frames, all delivered frames duplicated\n",lost);
     return 0;
 }

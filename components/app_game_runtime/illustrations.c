@@ -242,6 +242,11 @@ static void digit(panel_t *p,int x,int y,int width,int n,ink_t c)
         else box(p,xx-t/2,yy+pad-1,t,h-2*pad+3,2,ink);
     }
 }
+/* Judge by the shown tenths, so 00:30.0 is already red. */
+ink_t timer_ink(uint32_t ms)
+{
+    return (ms+99)/100*100<=SD_TIMER_LATE_MS?SD_TIMER_LATE:SD_TIMER_CALM;
+}
 void timer_mmss(panel_t *p,int x,int y,uint32_t ms,int w,ink_t c)
 {
     unsigned tenths=(ms+99)/100;

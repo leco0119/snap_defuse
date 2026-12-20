@@ -99,16 +99,31 @@ static void release_margin(void)
 static void hardware(void)
 {
     static const float xy[][2]={{0.6f,0},{0,0.6f},{-0.6f,0},{0,-0.6f}};
+    /* S31 orientation sample. Lowered top, lowered right, then reflected samples for
+       bottom and left. Each new grip follows a gap longer than STALE_MS. */
+    motion_t board={0};
+    CHECK(motion_feed(&board,(motion_sample_t){.015f,-.394f,.917f,100}));
+    CHECK(board.pitch==-23 && motion_maze_angle(&board,true)==23 && motion_maze_angle(&board,false)==0);
+    CHECK(motion_feed(&board,(motion_sample_t){-.480f,.013f,.862f,300}));
+    CHECK(board.roll==-29 && motion_maze_angle(&board,false)==29 && motion_maze_angle(&board,true)==0);
+    CHECK(motion_feed(&board,(motion_sample_t){.015f,.394f,.917f,500}));
+    CHECK(motion_maze_angle(&board,true)==-23);
+    CHECK(motion_feed(&board,(motion_sample_t){.480f,.013f,.862f,700}));
+    CHECK(motion_maze_angle(&board,false)==-29);
+    CHECK(motion_feed(&board,(motion_sample_t){0,0,1,900}));
+    CHECK(!motion_maze_angle(&board,false) && !motion_maze_angle(&board,true));
     for (unsigned i=0;i<4;i++) {
         float x=xy[i][0],y=xy[i][1];
         motion_t m={0};
         CHECK(!motion_fresh(&m,0));
         CHECK(motion_feed(&m,(motion_sample_t){x,y,0.8f,100}));
         CHECK(motion_align_right(&m,110) && m.roll==37 && m.pitch==0);
+        CHECK(motion_maze_angle(&m,false)==37 && !motion_maze_angle(&m,true));
         CHECK(motion_feed(&m,(motion_sample_t){-x,-y,0.8f,300}));
         CHECK(tp_locked(TP_BLUE,m.roll,m.pitch));
         CHECK(motion_feed(&m,(motion_sample_t){-y*1.2f,x*1.2f,0.69f,500}));
         CHECK(tp_locked(TP_GREEN,m.roll,m.pitch));
+        CHECK(motion_maze_angle(&m,true)>0);
         CHECK(!motion_feed(&m,(motion_sample_t){0,0,1.5f,525}));
         CHECK(motion_fresh(&m,650) && !motion_fresh(&m,651));
         CHECK(motion_feed(&m,(motion_sample_t){0.02f,-0.01f,1,730}));
@@ -172,7 +187,7 @@ static void roundtrip(void)
     sd_state_t *s=&a.game.state;
     s->docked=true;
     s->phase=SD_LOBBY;
-    CHECK(send_op(SD_MISSION,1) && s->mission==SD_RUNES);
+    CHECK(send_op(SD_MISSION,0) && s->mission==SD_RUNES);
     a.game.tactile_enabled=b.game.tactile_enabled=true;
     CHECK(send_op(SD_MISSION,0) && s->mission==SD_TACTILE);
     CHECK(sd_limit_ms(s)==135000 && sd_max_strikes(s)==3 && !sd_wire_panel(s,1) && !sd_wire_panel(s,2));

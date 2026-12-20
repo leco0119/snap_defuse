@@ -7,13 +7,13 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
-PATTERN = re.compile(r"\b(SDGAME|SDFW|SDRUNE|SDIMU|SDTILT|SDBUTTON|SDPULSE|SDBAND|SDINPUT|SDMOTOR|SDAUDIO|SDPERF|SDTOUCH|SDSPLIT|SDM3|SDHW|SDTX|MAGLAB|SDSYNC|SDACK|SDVIEW)\b.*")
+PATTERN = re.compile(r"\b(SDGAME|SDFW|SDRUNE|SDIMU|SDTILT|SDBUTTON|SDPULSE|SDBAND|SDINPUT|SDMOTOR|SDAUDIO|SDPERF|SDTOUCH|SDSPLIT|SDM3|SDHW|SDTX|MAGLAB|SDSYNC|SDACK|SDVIEW|SDAX|SDMZ)\b.*")
 FIELD = re.compile(r"(\w+)=([^\s]+)")
 FAULT = re.compile(r"Guru Meditation|Stack overflow|assert failed|abort\(\)|rebooting|LCD stopped|SDTX |"
                    r"SDAUDIO .*err=|watchdog triggered|SDIMU (?:read=failed|start=(?!ESP_OK))|SDPULSE motor=", re.I)
 PHASES = ("phase", "round", "seed", "ready", "done", "focus", "err", "note", "result", "dock", "can")
 OPERATIONS = ("ready", "swap", "mission", "open", "back", "swipe", "retry", "home", "move", "gate", "rune",
-              "button", "listen", "tune", "lock", "axis", "trigger")
+              "button", "listen", "tune", "lock", "axis", "trigger", "next")
 OPTIONAL_PHASES = ("mission", "rune", "vents", "band", "cause")  # Empty on older captures.
 
 

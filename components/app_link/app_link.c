@@ -27,6 +27,7 @@
 #include "snap_dock.h"
 #include "snap_mag.h"
 #include "snap_ping.h"
+#include "snap_wireless.h"
 
 static const char *TAG = "app_link";
 
@@ -81,6 +82,8 @@ typedef struct {
     mosaico_edge_mask_t detected_edges;
     bool saturated;
     snap_link_t model;
+    snap_wireless_t wireless;
+    bool silent,leave;
     snap_dock_t dock;
     snap_mag_t mag;
     mosaico_mag_presence_tracker_t presence;
@@ -108,7 +111,7 @@ static bool elapsed(uint32_t now, uint32_t then, uint32_t period)
 
 static void motor_pulse(uint32_t now, uint32_t duration_ms)
 {
-    if (!s_link.motor_available || s_link.motor_reserved) {
+    if (s_link.silent || !s_link.motor_available || s_link.motor_reserved) {
         return;
     }
     if (s_link.motor_on && (int32_t)(s_link.motor_off_ms-(now+duration_ms))>0) return;
@@ -117,6 +120,12 @@ static void motor_pulse(uint32_t now, uint32_t duration_ms)
         s_link.motor_off_ms = now + duration_ms;
         ESP_LOGI(TAG, "SDMOTOR pulse=%u", (unsigned)duration_ms);
     }
+}
+
+void app_link_set_haptics(bool enabled)
+{
+    s_link.silent=!enabled;
+    if (!enabled && s_link.motor_on) s_link.motor_off_ms=now_ms();
 }
 
 static void motor_service(uint32_t now)
@@ -383,6 +392,47 @@ static snap_cal_t current_calibration(void)
     }
 }
 
+static const snap_link_t *game_link(void)
+{
+    return s_link.wireless.link.manual_session?&s_link.wireless.link:&s_link.model;
+}
+
+void app_link_wireless_touch(bool down,int x,int y,uint32_t now)
+{
+    sw_touch(&s_link.wireless,down,x,y,now);
+}
+
+unsigned app_link_wireless_status(uint32_t now,bool waiting)
+{
+    snap_wireless_t *w=&s_link.wireless;
+    if (!waiting && !w->link.manual_session && (w->token || w->down))
+        sw_init(w,s_link.device_id,now);
+    return waiting?sw_progress(w,now):0;
+}
+
+void app_link_leave_wireless(void) { s_link.leave=true; }
+
+static void wireless_service(uint32_t now)
+{
+    snap_wireless_t *w=&s_link.wireless;
+    if (s_link.leave) {
+        if (w->link.manual_session) {
+            const uint8_t end[]={'K','L',1};
+            for (unsigned i=0;i<3;i++)
+                (void)mosaico_peer_link_send_broadcast_to(MOSAICO_PEER_MSG_APP_DATA,
+                    w->link.partner_id,w->link.manual_session,MOSAICO_EDGE_NONE,MOSAICO_EDGE_NONE,0,end,sizeof end);
+        }
+        sw_init(w,s_link.device_id,now);
+        s_link.leave=false;
+    }
+    uint64_t target=0;
+    uint8_t out[SW_BYTES];
+    if (!sw_send(w,now,mosaico_peer_link_get_boot_id(),&target,out)) return;
+    esp_err_t err=mosaico_peer_link_send_broadcast_to(MOSAICO_PEER_MSG_APP_DATA,target,0,
+        MOSAICO_EDGE_NONE,MOSAICO_EDGE_NONE,0,out,sizeof out);
+    if (err!=ESP_OK) ESP_LOGW(TAG,"wireless offer failed %s",esp_err_to_name(err));
+}
+
 /* ---- Frame dispatch ---- */
 
 static void handle_rx(const link_rx_item_t *item, uint32_t now)
@@ -420,8 +470,19 @@ static void handle_rx(const link_rx_item_t *item, uint32_t now)
     if (msg->type != MOSAICO_PEER_MSG_APP_DATA) {
         return;
     }
+    if (s_link.game.receive && msg->payload_len==SW_BYTES && msg->payload[0]=='K' && msg->payload[1]=='J') {
+        if (sw_receive(&s_link.wireless,now,msg->source_id,msg->target_id,item->rssi,msg->payload,msg->payload_len))
+            ESP_LOGI(TAG,"SDWIRELESS paired peak=%d",s_link.wireless.peak);
+        return;
+    }
+    if (msg->payload_len==3 && msg->payload[0]=='K' && msg->payload[1]=='L' && msg->payload[2]==1 &&
+        msg->target_id==s_link.device_id && s_link.wireless.link.manual_session &&
+        msg->session_id==s_link.wireless.link.manual_session && msg->source_id==s_link.wireless.link.partner_id) {
+        sw_init(&s_link.wireless,s_link.device_id,now);
+        return;
+    }
     if (s_link.game.receive && msg->target_id == s_link.device_id &&
-            msg->source_id == s_link.model.partner_id && msg->payload_len>=3 &&
+            msg->source_id == game_link()->partner_id && msg->payload_len>=3 &&
             msg->payload[0]=='K' && msg->payload[1]=='G') {
         s_link.game.receive(msg->source_id, msg->source_boot_id, msg->sequence,
                             msg->payload, msg->payload_len, now);
@@ -489,7 +550,8 @@ static void link_task(void *arg)
         motor_service(now);
         publish(now_ms());
         if (s_link.game.tick) {
-            uint16_t pulse=s_link.game.tick(&s_link.model, mosaico_peer_link_get_boot_id(), now);
+            wireless_service(now);
+            uint16_t pulse=s_link.game.tick(game_link(), mosaico_peer_link_get_boot_id(), now);
             if (pulse) motor_pulse(now_ms(),pulse);
         }
         vTaskDelayUntil(&wake, pdMS_TO_TICKS(LINK_TASK_PERIOD_MS));
@@ -499,9 +561,9 @@ static void link_task(void *arg)
 esp_err_t app_link_send_game(const uint8_t *data, size_t length)
 {
     if (!data || !length || length>MOSAICO_PEER_PAYLOAD_SIZE) return ESP_ERR_INVALID_ARG;
-    if (!s_link.model.partner_id) return ESP_ERR_INVALID_STATE;
+    if (!game_link()->partner_id) return ESP_ERR_INVALID_STATE;
     return mosaico_peer_link_send_broadcast_to(MOSAICO_PEER_MSG_APP_DATA,
-        s_link.model.partner_id,0,MOSAICO_EDGE_NONE,MOSAICO_EDGE_NONE,0,data,length);
+        game_link()->partner_id,0,MOSAICO_EDGE_NONE,MOSAICO_EDGE_NONE,0,data,length);
 }
 
 esp_err_t app_link_start(void)
@@ -527,6 +589,7 @@ esp_err_t app_link_start_game(const app_link_game_t *game)
                         TAG, "start ESP-NOW peer link");
     s_link.device_id = mosaico_peer_link_get_device_id();
     snap_link_init(&s_link.model, s_link.device_id);
+    sw_init(&s_link.wireless,s_link.device_id,now_ms());
     ESP_RETURN_ON_ERROR(mosaico_peer_session_init(&s_link.sessions, s_link.device_id, NULL,
                         session_event_callback, NULL), TAG, "init contact sessions");
 

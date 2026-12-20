@@ -54,7 +54,7 @@ stateDiagram-v2
 
 ### 1.4 Finale: Four-Edge Magnetic Discharge (`FINAL_DISCHARGE`)
 - The instant the final standard module turns green (if `< 15.0 s` remains, an **Emergency Core Buffer** tops the clock up to `15.0 s` so physical docking is never physically impossible, while true elapsed time is still tracked for speedrun records):
-  - The Bomb Unit enters **"CORE OVERLOAD — AWAITING MAGNETIC DISCHARGE"** with an accelerating heartbeat motor pulse and a glowing Core Overload Color (**Red / Amber / Violet**).
+  - The Bomb Unit enters **"CORE OVERLOAD — AWAITING MAGNETIC DISCHARGE"** with an accelerating heartbeat motor pulse and a glowing Core Overload Color (**Red / White / Violet**).
   - The Bomb player shouts the **current Strike count + Core Color** (plus battery parity in Master levels); the Expert checks the `[⚡ Discharge]` tab to determine the exact **same-axis docking edge and polarity** (`4` normal `0°` orientations, plus `4` inverted `180°` reverse-polarity orientations in late-game missions).
 - **Physical Snap Adjudication**:
   - **Correct Edge & Polarity**: High-voltage blue plasma surges out of the Bomb screen, **crosses the physical bezel seam**, and drains into the Expert screen's grounding capacitor! The timer freezes, haptics wind down smoothly, and both speakers play a victory chord → **`RESULT_DEFUSED`**.
@@ -158,7 +158,7 @@ Powered by `20 Hz` ESP-NOW state synchronization, the Expert directly manipulate
 
 ### Finale Module: ⚡ Four-Edge Magnetic Discharge (`[⚡ VENT]`)
 - Strictly aligned with `mosaico_topology` physical same-axis docking rules (`LEFT/RIGHT` horizontal seams and `TOP/BOTTOM` vertical seams; orthogonal 90° T-seams are physically unsupported by the board magnets and session handshake):
-  - **Core Overload Color (`Red / Amber / Violet`)** × **Current Strikes (`0` vs. `≥1`)** maps via a `3×2` diagram on the Expert `[⚡ VENT]` tab to the required target side (`Attach Expert to Bomb's TOP / BOTTOM / LEFT / RIGHT`).
+  - **Core Overload Color (`Red / White / Violet`)** × **Current Strikes (`0` vs. `≥1`)** maps via a `3×2` diagram on the Expert `[⚡ VENT]` tab to the required target side (`Attach Expert to Bomb's TOP / BOTTOM / LEFT / RIGHT`).
   - **Missions L1–L7** always use **Normal Polarity (`0°` upright alignment)**.
   - **Missions L8–L10** introduce **Reverse Polarity (`180°`)**: if the **Battery count is odd**, the Expert must rotate their board **180° upside-down** and snap same-named edges together (e.g., `BOMB.RIGHT ↔ EXPERT.RIGHT, rot=180°`).
 

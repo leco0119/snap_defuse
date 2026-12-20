@@ -65,8 +65,8 @@ def run(game):
         else:
             action(43)
         check(phase="lobby", mission=0, seed=1499 if example else 40)
-        tap(79, 168)
-        tap(79, 168)
+        for _ in range(2):
+            tap(401, 168)
         check(mission=4)
         if swapped:
             tap(110, 414, True)

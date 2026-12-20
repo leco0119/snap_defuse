@@ -30,7 +30,12 @@ typedef struct {
                     const uint8_t *data, size_t size, uint32_t now_ms);
 } app_link_game_t;
 esp_err_t app_link_start_game(const app_link_game_t *game);
-/* Only from tick. Routes a single app frame to the current magnetic partner. */
+/* Link task only. Wireless pairing never creates a magnetic contact. */
+void app_link_wireless_touch(bool down,int x,int y,uint32_t now);
+unsigned app_link_wireless_status(uint32_t now,bool waiting);
+void app_link_leave_wireless(void);
+void app_link_set_haptics(bool enabled);
+/* Only from tick. Routes a single app frame to the current partner. */
 esp_err_t app_link_send_game(const uint8_t *data, size_t length);
 /* Link task only. Reserve even silent gaps, then release with (false,false).
  * Repeated levels do not write the motor again. */

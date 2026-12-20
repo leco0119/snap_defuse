@@ -50,7 +50,8 @@ def run(game):
 
     def start(swapped=False):
         action(43)
-        tap(78, 166)
+        for _ in range(4):
+            tap(401, 166)
         check(phase="lobby", mission=5, seed=40)
         if swapped:
             tap(124, 410, True)

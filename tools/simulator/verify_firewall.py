@@ -63,6 +63,11 @@ def run(game):
         tap(*cell_xy(target))
         check(pos=pos, **expected)
 
+    def match():
+        check(layout=4, beacons=[1, 22], matched=0, chart=0)
+        tap(240, 357, True)  # Bottom middle has both matching shapes.
+        check(matched=1, chart=5, gate=0)
+
     def hold(gate, down=True):
         pt(140 if gate == 1 else 340, 438, down, True)
         check(gate=gate if down else 0)
@@ -70,6 +75,7 @@ def run(game):
     def start():
         action(43)
         check(phase="lobby", seed=40, mission=0, agent=0)
+        tap(402, 167)
         tap(402, 167)
         tap(402, 167)
         check(mission=2)
@@ -98,6 +104,27 @@ def run(game):
         assert (w, h) == (960, 480)
         return b"".join(data[y*1920+960:y*1920+1920] for y in range(h))
 
+    def field_legend():
+        data, w, _ = game.snapshot_rgb565()
+        return b"".join(data[2*(y*w+29):2*(y*w+137)] for y in range(202, 285))
+
+    def check_beacon_graphics(layout, beacons):
+        # Each marker colour must stay inside its symbol, with no caption below.
+        data, width, _ = game.snapshot_rgb565()
+        pixels = memoryview(data).cast("H")
+        cx, cy = 480 + 96 + 144*(layout % 3), 216 + 141*(layout // 3)
+        for cell in beacons:
+            x = cx + 22*(cell % 5 - 2)
+            y = cy + 22*(cell // 5 - 2)
+            fx, fy = cell_xy(cell)
+            color = pixels[fy*width+fx]
+            assert pixels[y*width+x] == color, (layout, cell)
+            u = cx - 64
+            for v in range(cy-62, cy+63):
+                for i, value in enumerate(pixels[v*width+u:v*width+u+128], u):
+                    if value == color:
+                        assert abs(i-x) <= 9 and abs(v-y) <= 9, (layout, cell, i, v)
+
     start()
     check(pos=15, goal=5, tab=0)
     save("01-overview")
@@ -107,6 +134,8 @@ def run(game):
     save("02-invite")
     tap(350, 80, True)
     check(tab=1, pin=0)
+    save("19-atlas")
+    match()
     save("03-position")
     drag(187, 315, 243, 315, True)
     check(pin=17)
@@ -182,6 +211,7 @@ def run(game):
     check(solved=1, focus=0)
     tap(350, 280)
     tap(350, 80, True)
+    match()
     save("10-reversed")
     for cell in (3, 2, 1):
         move("l", cell)
@@ -216,6 +246,19 @@ def run(game):
     tap(140, 438, True)
     check(gate=0, focus=0)
     tap(339, 290)
+    tap(*cell_xy(16))
+    tap(140, 438, True)
+    check(gate=0, pos=15, errors=0, chart=0)
+    drag(96, 218, 240, 357, True)
+    check(chart=0)
+    tap(240, 218, True)  # Only the diamond is in the right place.
+    check(chart=2, matched=0, errors=0, note=16)
+    save("20-mismatch")
+    tap(240, 357, True)
+    check(matched=0, gate=0)
+    step(46)
+    tap(240, 357, True)
+    check(chart=5, matched=1, errors=0)
     tap(243, 315, True)
     check(pin=17)
     tap(243, 315, True)
@@ -315,6 +358,7 @@ def run(game):
     start()
     tap(350, 290)
     tap(350, 80, True)
+    match()
     move("r", 16)
     def right_key():
         x, y = cell_xy(game.metadata()["pos"] + 1)
@@ -347,6 +391,65 @@ def run(game):
     s = check(phase="play", mission=2, tab=1, focus=2)
     action(40)
     assert check(focus=2, mission=2, tab=1)["seed"] != s["seed"]
+    # Independent reference routes. Use only on-screen controls. Each entry
+    # covers 500 ms. Repeated cells are a safe wait for the beam to pass.
+    cases = [
+        (0, 4, [1, 22], 15, 5, [17, 6],
+         [16, 21, 16, 17, 18, 18, 13, 12, 11, 6, 1, 0, 5]),
+        (1, 5, [9, 22], 15, 24, [5, 8],
+         [10, 5, 0, 1, 6, 7, 2, 3, 8, 13, 18, 23, 24]),
+        (2, 3, [10, 16], 22, 5, [3, 18],
+         [17, 22, 17, 22, 17, 22, 17, 18, 19, 14, 9, 4, 3, 2, 1, 6, 5]),
+        (3, 1, [1, 19], 10, 2, [9, 12],
+         [15, 10, 11, 12, 13, 13, 18, 19, 14, 9, 4, 3, 2]),
+        (6, 2, [10, 19], 1, 2, [12, 15],
+         [6, 1, 6, 1, 6, 1, 6, 11, 10, 15, 20, 20, 21, 22, 17, 12, 7, 2]),
+        (8, 0, [9, 16], 4, 23, [6, 17],
+         [3, 2, 7, 6, 5, 10, 15, 16, 17, 18, 23]),
+    ]
+    for deals, layout, beacons, start_cell, goal, doors, route in cases:
+        action(64)
+        for _ in range(deals):
+            old = game.metadata()
+            action(40)
+            assert game.metadata()["layout"] != old["layout"]
+        check(mission=2, layout=layout, beacons=beacons, goal=goal, pos=start_cell,
+              phase="play", focus=2, tab=1, chart=0, matched=0, errors=0)
+        legend = field_legend()
+        check_beacon_graphics(layout, beacons)
+        save(f"atlas-{layout+1}-before")
+        tap(96 + 144*(layout % 3), 216 + 141*(layout // 3), True)
+        check(matched=1, chart=layout+1)
+        assert field_legend() == legend, "field sidebar disclosed the beacon positions"
+        save(f"atlas-{layout+1}-map")
+        before = expert_pixels()
+        step(46)
+        assert expert_pixels() == before, "expert saw patrol movement"
+        period = [6000, 9000, 6000, 9000, 6000, 12000][layout]
+        for _ in range(period // 33 + 2):
+            if game.metadata()["elapsed"] % period < 34:
+                break
+            step()
+        assert game.metadata()["elapsed"] % period < 34
+        gate, opened = 0, set()
+        for i, cell in enumerate(route):
+            frame = game.frames
+            if cell in doors:
+                gate = doors.index(cell) + 1
+                hold(gate)
+                opened.add(gate)
+            if game.metadata()["pos"] != cell:
+                tap(*cell_xy(cell))
+            if gate and cell not in doors:
+                hold(gate, False)
+                gate = 0
+            check(pos=cell, errors=0, matched=1)
+            step(15 - (game.frames - frame))
+            if i == 4:
+                save(f"atlas-{layout+1}-run")
+        assert opened == {1, 2}
+        check(errors=0, solved=2, pos=goal, gate=0)
+    print("six atlas maps cleared through native controls")
     (out / "checks.json").write_text(json.dumps(checks, indent=2))
     print("firewall simulation passed", len(checks), "checks", out)
 

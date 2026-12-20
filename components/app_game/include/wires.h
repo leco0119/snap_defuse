@@ -6,15 +6,16 @@
 
 typedef enum { SD_RED, SD_BLUE, SD_YELLOW, SD_WHITE, SD_BLACK, SD_COLORS } sd_wire_color_t;
 
-/* The declaration order is also the reading order on the two manual pages. */
+/* The declaration order is also the reading order on the wire manual pages. */
 typedef enum {
     SD_THREE_NO_RED, SD_THREE_WHITE_END, SD_THREE_BLUES, SD_THREE_OTHER,
     SD_FOUR_ODD_REDS, SD_FOUR_YELLOW_END, SD_FOUR_ONE_BLUE, SD_FOUR_YELLOWS,
-    SD_FOUR_OTHER, SD_RULE_COUNT
+    SD_FOUR_OTHER,
+    SD_FIVE_BLACK_ODD, SD_FIVE_RED_YELLOWS, SD_FIVE_NO_BLACK, SD_FIVE_OTHER, SD_RULE_COUNT
 } sd_rule_t;
 
 typedef struct {
-    uint8_t wires[2][4];                 /* Rows top to bottom, three then four. */
+    uint8_t wires[3][5];                 /* Rows top to bottom, three through five. */
     char serial[8];                      /* Snn-nAn, last character always a digit. */
     uint8_t batteries;
     bool frk;

@@ -84,7 +84,8 @@ static void enter(unsigned agent)
     s->agent=remote.game.state.agent=(uint8_t)agent;
     s->phase=SD_LOBBY;
     s->docked=true;
-    CHECK(send_op(true,SD_MISSION,1) && s->mission==SD_TANDEM);
+    for (unsigned i=1;i<5;i++) CHECK(send_op(true,SD_MISSION,0));
+    CHECK(s->mission==SD_TANDEM);
     publish();
     CHECK(send_op(true,SD_READY,1) && send_op(false,SD_READY,1));
     tick(600);

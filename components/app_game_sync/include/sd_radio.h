@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include "app_game_sync.h"
+#include "progress.h"
 #include <stddef.h>
 
-enum { SD_AIR_HEADER=18, SD_AIR_BYTES=SD_AIR_HEADER+sizeof(sd_packet_t), SD_BEACON_MS=80 };
+enum { SD_AIR_HEADER=18, SD_AIR_BYTES=SD_AIR_HEADER+sizeof(sd_packet_t), SD_BEACON_MS=80,
+       SD_MAZE_FRAME_MS=40 };
 
 typedef struct {
     sd_peer_t peer;
+    sd_progress_t progress;
     snap_link_t links[2];
     sd_packet_t handoff;
     sd_command_t command;

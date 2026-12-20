@@ -34,7 +34,7 @@ def analyze(events):
         if dev not in current:
             continue
         rnd, seed, mission = current[dev]
-        if mission != "5" or data.get("round", rnd) != rnd:
+        if mission not in ("5", "7", "8", "9") or data.get("round", rnd) != rnd:
             continue
         if kind == "SDSPLIT":
             splits[dev] = dict(data, round=rnd, seed=seed)

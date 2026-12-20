@@ -28,6 +28,15 @@ nav button span{font:13px ui-monospace,monospace;opacity:.72;letter-spacing:1px}
 nav button.current{color:var(--cream)}
 nav button.current span{color:var(--orange)}
 nav button.current:after{content:"";position:absolute;background:var(--orange);bottom:-1px;left:8%;right:8%;height:3px;border-radius:3px}
+#roster{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;margin:0 2px 18px;padding:9px 0;border-block:1px solid var(--line);font-variant-numeric:tabular-nums}
+#roster div{display:flex;align-items:center;gap:12px;font-weight:600;color:var(--cream)}
+#roster div:last-child{justify-content:end}
+#roster b{font-weight:700;color:var(--mint)}
+#roster em{font-style:normal;color:var(--orange);letter-spacing:1px}
+#mergeState{text-align:center;font-size:14px;color:var(--muted)}
+#mergeState.done{color:var(--mint)}
+main.progress .controls.quick button:not(#join):not(#net):not(.replace){display:none}
+@media(max-width:660px){#roster div{flex-direction:column;gap:1px;font-size:14px}#mergeState{font-size:13px}}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:3.4%;margin:0 auto;transition:gap .25s;width:100%}
 .device{padding:2.55%;border-radius:13%;border:1px solid #51606e;background:linear-gradient(150deg,#37444f,#242e39 22%,#141921 64%,#2c3843);box-shadow:inset 0 1px 1px #71828e,0 5px 0 #06090d,0 6px 0 #303e4c,0 18px 36px #0006;position:relative;transition:transform .25s}
 .docked .device:first-child{transform:translateX(3.4%)}.docked .device:last-child{transform:translateX(-3.4%)}
@@ -45,6 +54,10 @@ img{width:200%;height:100%;display:block;max-width:none;pointer-events:none;-web
 .controls button.main:hover{background:#ffb961}
 .controls button.alt{border-color:#3a8a82;color:var(--mint);background:#103330}
 .controls button.alt:hover{background:#1f4841}
+#steer button{touch-action:none;user-select:none;min-width:60px}
+#steer button[data-axis^="Key"]{color:var(--orange)}
+#steer button[data-axis^="Arrow"]{color:var(--mint)}
+#steer button[aria-pressed="true"],#turn[aria-pressed="true"]{background:var(--mint);color:#081c23}
 #status{font-size:14px;color:#a6b7c6;text-align:center;margin:0 0 4px;min-height:21px}
 #net.lost{color:#ff8377;border-color:#cc6054}
 .sensors{display:flex;align-items:center;justify-content:center;gap:7px;flex-wrap:wrap;margin:0 0 8px}
@@ -54,8 +67,8 @@ img{width:200%;height:100%;display:block;max-width:none;pointer-events:none;-web
 .sensors input{width:150px;height:28px;accent-color:var(--orange);cursor:pointer}
 .sensors output{min-width:3ch;font-variant-numeric:tabular-nums;color:var(--cream)}
 .sensors button[aria-pressed=true]{border-color:var(--orange);background:#36291e;color:#ffcb80}
-#tactile{border-color:#b87534;color:#ffcb80;background:#392a1f}
-#sync{border-color:#4786ae;color:#9cdeff;background:#132e43}
+#tactile,#hybrid{border-color:#b87534;color:#ffcb80;background:#392a1f}
+#sync,#relay{border-color:#4786ae;color:#9cdeff;background:#132e43}
 main.training .controls{margin:18px 0 10px}
 @media(min-width:761px){main.training{width:min(1056px,96vw,calc((100svh - 325px)*2.05))}}
 @media(min-width:761px) and (max-height:784px){
@@ -75,6 +88,18 @@ h1{font-size:17px}.brand{gap:5px}.actions{gap:4px}.actions button{font-size:13px
 }
 @media (min-width:761px) and (min-height:785px){
   main{width:min(1056px,96vw,calc((100svh - 278px)*2.05))}
+}
+/* Keep the two new entry points and the hint visible on short laptop screens. */
+@media(min-width:761px){
+  main{container-type:inline-size}
+  .controls.quick{gap:8px}
+  .controls.quick button{padding:0 10px}
+  .controls.quick button.main{min-width:116px}
+  @container(max-width:910px){
+    .controls.quick{gap:5px}
+    .controls.quick button{font-size:13px;padding:0 7px}
+    .controls.quick button.main{min-width:92px}
+  }
 }
 #layout{display:none}
 @media (max-width:760px){
@@ -110,24 +135,48 @@ h1{font-size:17px}.brand{gap:5px}.actions{gap:4px}.actions button{font-size:13px
 <button data-scene="3"><span>04</span>磁吸终局</button>
 <button data-scene="4"><span>05</span>双屏结算</button>
 </nav>
+<section id="roster" aria-label="两台设备的本关成绩" hidden>
+<div><b></b><span></span><em></em></div>
+<span id="mergeState" role="status"></span>
+<div><b></b><span></span><em></em></div>
+</section>
 <section class="pair" aria-label="双机实时画面">
 <div class="device"><div class="screen" id="left"><img alt="第一台模拟器" draggable="false"></div></div>
 <div class="device"><div class="screen" id="right"><img alt="第二台模拟器" draggable="false"></div></div>
 </section>
 <div class="controls">
+<button class="replace" hidden>更换左机</button>
 <button id="join" class="main">模拟吸合</button>
-<button data-contact="21" data-swapped="20" hidden>现场左 · 专家右</button>
-<button data-contact="20" data-swapped="21" hidden>现场右 · 专家左</button>
-<button data-contact="25" data-swapped="26" hidden>现场顶 · 专家底</button>
-<button data-contact="26" data-swapped="25" hidden>现场底 · 专家顶</button>
-<button id="firewall" class="alt">防火墙试玩</button>
+<button class="replace" hidden>更换右机</button>
+<button id="turn" class="alt" aria-pressed="false" hidden>专家正向 · 转半圈</button>
+<button data-contact="21" data-turned="27" data-swapped="20" hidden>现场左 · 专家右</button>
+<button data-contact="20" data-turned="24" data-swapped="21" hidden>现场右 · 专家左</button>
+<button data-contact="25" data-turned="28" data-swapped="26" hidden>现场顶 · 专家底</button>
+<button data-contact="26" data-turned="29" data-swapped="25" hidden>现场底 · 专家顶</button>
+<button data-preview="66" hidden>自由组题</button>
+<button data-preview="65" hidden>大厅设置</button>
+<button data-preview="67" hidden>无线组队</button>
+<button id="grid">08 全盘危机</button>
+<button id="critical">09 临界质量</button>
+<button id="final">10 零失误传奇</button>
+<button id="maze" class="alt">迷宫练习</button>
+<button id="older" class="alt" aria-expanded="false">其他关卡</button>
 <button id="runes" class="alt">符文试玩</button>
 <button id="tactile">触觉试玩</button>
+<button id="firewall" class="alt">防火墙试玩</button>
 <button id="sync">双轴试玩</button>
+<button id="hybrid">06 混合行动</button>
+<button id="relay">07 极限协同</button>
 <button id="deal" class="alt" hidden>随机换题</button>
 <button id="example" hidden>教学示例</button>
 <button id="net">模拟断联</button>
 <button id="failure" hidden>查看失败</button>
+</div>
+<div id="steer" class="sensors" role="group" aria-label="迷宫双轴倾斜" hidden>
+<button data-axis="KeyW">W ↑</button><button data-axis="KeyS">S ↓</button>
+<label for="speed">倾角<input id="speed" type="range" min="4" max="20" value="16">
+<output id="speedValue" for="speed">16°</output></label>
+<button data-axis="ArrowLeft">← 左</button><button data-axis="ArrowRight">右 →</button>
 </div>
 <div id="tilt" class="sensors" role="group" aria-label="模拟现场端姿态" hidden>
 <span>模拟倾斜</span>
@@ -143,6 +192,15 @@ h1{font-size:17px}.brand{gap:5px}.actions{gap:4px}.actions button{font-size:13px
 const $=s=>document.querySelector(s),screens=[...document.querySelectorAll('.screen')];
 let meta={},lastURL=null,queue=Promise.resolve();
 let initialScene=new URLSearchParams(location.search).get('play');
+const progressView=initialScene==='progress';
+const previewView=['free','options','wireless'].includes(initialScene);
+const replaceUnits=[...document.querySelectorAll('button.replace')];
+if(progressView){
+  $('main').classList.add('progress');
+  $('nav').hidden=true;
+  $('.brand span').textContent='双机进度合并';
+  replaceUnits.forEach((button,i)=>button.onclick=()=>{clearTouch();send(62+i)});
+}
 const points=new Map();
 function post(path,body){
   queue=queue.catch(()=>{}).then(()=>fetch('/api/v1/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}));
@@ -167,13 +225,13 @@ function stopPulse(){
   if(group){group.disconnect();group=null}
 }
 function playPulse(m){
-  if(!m.play_ms || !m.online || m.simulation.paused || m.phase!=='play' || m.focus!==2){
+  if(!m.volume || (m.options&2) || !m.play_ms || !m.online || m.simulation.paused || m.phase!=='play' || m.focus!==m.pulse_slot){
     stopPulse();played='';return;
   }
   const id=[m.seed,m.round,m.playback].join('-');
   if(id===played||!audio||audio.state!=='running')return;
   stopPulse();played=id;
-  group=audio.createGain();group.gain.value=.17;group.connect(audio.destination);
+  group=audio.createGain();group.gain.value=.17*m.volume/3;group.connect(audio.destination);
   let t=audio.currentTime+.014;
   for(const duration of m.beats){
     const end=t+duration/1000;
@@ -186,7 +244,7 @@ function playPulse(m){
   }
 }
 function tilt(roll,pitch){
-  if(meta.simulation?.paused||!meta.online||meta.phase!=='play'||meta.mission!==4||meta.focus!==1)return;
+  if(meta.simulation?.paused||!meta.online||meta.phase!=='play'||!meta.focus||meta.focus!==meta.gravity_slot)return;
   const a=roll*Math.PI/180,b=pitch*Math.PI/180;
   post('input',{pointers:[...points.values()],imu:{x:Math.sin(a),y:Math.sin(b),z:Math.cos(a)*Math.cos(b)}});
 }
@@ -204,7 +262,37 @@ angle.oninput=()=>{
 };
 // After dragging, arrow keys steer again. Tab focus allows one-degree steps.
 angle.onpointerup=()=>angle.blur();
+const axes=new Map(), steeringButtons=[...document.querySelectorAll('[data-axis]')];
+const mazeLive=m=>m.phase==='play'&&m.maze_slot&&m.focus===m.maze_slot;
+function steer(){
+  if(!mazeLive(meta)||meta.simulation?.paused||!meta.online)return;
+  const keys=new Set(axes.values());
+  const scale=Number($('#speed').value)*Math.PI/180;
+  const x=Math.tan(scale*(keys.has('ArrowRight')-keys.has('ArrowLeft')));
+  const y=Math.tan(scale*(keys.has('KeyW')-keys.has('KeyS')))*Math.hypot(1,x);
+  for(const b of steeringButtons)b.setAttribute('aria-pressed',String(keys.has(b.dataset.axis)));
+  post('input',{pointers:[...points.values()],imu:{x,y,z:1}});
+}
+for(const b of steeringButtons){
+  b.onpointerdown=e=>{
+    e.preventDefault();
+    b.setPointerCapture(e.pointerId);
+    axes.set(e.pointerId,b.dataset.axis);
+    steer();
+  };
+  b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>{if(axes.delete(e.pointerId))steer()};
+}
+$('#speed').oninput=()=>{
+  $('#speedValue').value=$('#speed').value+'°';
+  if(axes.size)steer();
+};
+$('#speed').onpointerup=()=>$('#speed').blur();
+function clearAxes(){
+  axes.clear();
+  for(const b of steeringButtons)b.setAttribute('aria-pressed','false');
+}
 function clearTouch(){
+  if(axes.size){clearAxes();steer()}
   // Cancel inside the game before releasing the host pointer tracks.
   if(points.size || meta.play_ms)send(41);
   points.clear();return send()
@@ -221,7 +309,7 @@ screens.forEach((el,index)=>{
     let track=points.get(e.pointerId)?.track;
     if(e.type==='pointerdown'){
       if(points.size===2)return;
-      if(meta.mission===4 && meta.focus===2)enableSound();
+      if(meta.focus && meta.focus===meta.pulse_slot)enableSound();
       el.setPointerCapture(e.pointerId);
       track=[...points.values()].find(x=>x.track===0)?1:0;
     } else if(track==null)return;
@@ -237,7 +325,7 @@ screens.forEach((el,index)=>{
   }
   for(const evt of ['pointerdown','pointermove','pointerup','pointercancel']) el.addEventListener(evt,input);
 });
-window.addEventListener('blur',()=>{if(points.size)clearTouch()});
+window.addEventListener('blur',()=>{if(points.size||axes.size)clearTouch()});
 // A keyboard finger uses the same two pointer tracks and C gesture recognizer as touch.
 function pressKey(id,x,y){
   if(points.size>=2 || points.has(id))return false;
@@ -245,16 +333,27 @@ function pressKey(id,x,y){
   points.set(id,{x,y,track});send();return true;
 }
 window.addEventListener('keydown',e=>{
-  if(meta.mission===5 && meta.focus===2 && meta.phase==='play' && meta.online &&
+  if(mazeLive(meta)&&meta.online&&!meta.simulation?.paused&&!e.ctrlKey&&!e.altKey&&!e.metaKey){
+    const key=({ArrowUp:'KeyW',ArrowDown:'KeyS'})[e.code]||e.code;
+    if(['KeyW','KeyS','ArrowLeft','ArrowRight'].includes(key)&&e.target!==$('#speed')){
+      e.preventDefault();
+      if(!e.repeat&&meta.maze<3){axes.set(e.code,key);steer()}
+    }else if((key==='KeyF'||key==='KeyJ')&&meta.maze===3){
+      e.preventDefault();
+      if(!e.repeat)pressKey(key,480*(key==='KeyF'?meta.agent:1-meta.agent)+331,419);
+    }
+    return;
+  }
+  if(meta.focus && meta.focus===meta.sync_slot && meta.phase==='play' && meta.online &&
     !e.ctrlKey && !e.altKey && !e.metaKey && !meta.simulation?.paused){
     const field=e.code==='KeyF';
-    if(field || (e.code==='KeyJ' && meta.tab===1)){
+    if(field || (e.code==='KeyJ' && meta.tab+1===meta.sync_slot)){
       e.preventDefault();
       if(!e.repeat)pressKey(e.code,480*(field?meta.agent:1-meta.agent)+364,355);
     }
     return;
   }
-  if(meta.mission===4 && meta.focus===1 && meta.phase==='play' && meta.online &&
+  if(meta.focus && meta.focus===meta.gravity_slot && meta.phase==='play' && meta.online &&
     !e.ctrlKey && !e.altKey && !e.metaKey && !meta.simulation?.paused){
     const index=['ArrowLeft','ArrowUp','ArrowRight','ArrowDown'].indexOf(e.code);
     if(index!==-1){
@@ -266,7 +365,7 @@ window.addEventListener('keydown',e=>{
     return;
   }
   if(e.ctrlKey || e.altKey || e.metaKey || meta.simulation?.paused || !meta.online ||
-     meta.phase!=='play' || meta.mission!==2 || meta.focus!==2)return;
+     meta.phase!=='play' || !meta.focus || meta.focus!==meta.map_slot)return;
   const delta={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.code];
   if(delta){
     e.preventDefault();
@@ -275,13 +374,13 @@ window.addEventListener('keydown',e=>{
     if(!e.repeat && pressKey(e.code,480*meta.agent+187+56*col,173+56*row)){
       points.delete(e.code);send();
     }
-  } else if(meta.tab===1 && (e.code==='KeyA' || e.code==='KeyB')){
+  } else if(meta.matched && meta.tab+1===meta.map_slot && (e.code==='KeyA' || e.code==='KeyB')){
     e.preventDefault();
     if(!e.repeat && !points.has('KeyA') && !points.has('KeyB'))
       pressKey(e.code,480*(1-meta.agent)+(e.code==='KeyA'?140:340),438);
   }
 });
-window.addEventListener('keyup',e=>{if(points.delete(e.code))send()});
+window.addEventListener('keyup',e=>{if(axes.delete(e.code))steer();if(points.delete(e.code))send()});
 $('#layout').onclick=()=>{
   const zoom=$('main').classList.toggle('zoom');
   $('#layout').textContent=zoom?'并排':'放大';
@@ -290,27 +389,62 @@ $('#layout').onclick=()=>{
 $('#reset').onclick=()=>{clearTouch();control('reset');control('resume')};
 $('#pause').onclick=()=>{clearTouch();control(meta.simulation?.paused?'resume':'pause')};
 $('#net').onclick=()=>{clearTouch();send(23)};
-$('#deal').onclick=()=>shortcut(meta.phase==='play'?40:32);
+$('#deal').onclick=()=>shortcut(meta.practice?60:meta.phase==='play'?40:32);
+for(const b of document.querySelectorAll('[data-preview]'))b.onclick=()=>shortcut(Number(b.dataset.preview));
 $('#firewall').onclick=()=>shortcut(42);
 $('#runes').onclick=()=>shortcut(44);
 $('#tactile').onclick=()=>shortcut(45);
 $('#sync').onclick=()=>shortcut(48);
-$('#example').onclick=()=>shortcut(meta.phase==='play'&&meta.mission===5?49:meta.phase==='play'&&meta.mission===4?46:39);
+const campaignLobbies={hybrid:68,relay:69,grid:70,critical:71,final:72};
+for(const [id,code] of Object.entries(campaignLobbies)) $('#'+id).onclick=()=>shortcut(code);
+$('#maze').onclick=()=>shortcut(60);
+let older=false,turned=false;
+$('#older').onclick=()=>{older=!older;show(meta)};
+$('#example').onclick=()=>shortcut(meta.practice?58:meta.phase==='play'?({2:64,4:46,5:49,6:51,7:53,8:55,9:57,10:59}[meta.mission]||39):39);
 $('#failure').onclick=()=>shortcut(meta.result===1?35:34);
 for(const b of document.querySelectorAll('nav button'))b.onclick=()=>shortcut(30+Number(b.dataset.scene));
 $('#join').onclick=()=>send(meta.docked?22:20);
 const contacts=document.querySelectorAll('[data-contact]');
-for(const b of contacts)b.onclick=()=>send(Number(meta.agent?b.dataset.swapped:b.dataset.contact));
+$('#turn').onclick=()=>{turned=!turned;show(meta)};
+for(const b of contacts){
+  b.dataset.normal=b.textContent;
+  b.onclick=()=>send(Number(turned?b.dataset.turned:meta.agent?b.dataset.swapped:b.dataset.contact));
+}
+function showProgress(m,paused){
+  const pair=m.phase==='pair',roster=$('#roster');
+  roster.hidden=!['pair','lobby','armed','result'].includes(m.phase);
+  const spare='ABC'[3-m.units[0]-m.units[1]];
+  const cards=roster.querySelectorAll('div');
+  for(const [i,button] of replaceUnits.entries()){
+    const id='ABC'[m.units[i]],side=i?'右机 ':'左机 ';
+    button.hidden=!pair;
+    button.disabled=paused||!m.online||!!m.docked||!m.calibrated;
+    button.textContent=side+id+' 换成 '+spare;
+    const card=cards[i],role=i^m.agent,cs=m.best_cs[role];
+    const two=n=>String(n).padStart(2,'0');
+    card.querySelector('b').textContent=side+id;
+    card.querySelector('span').textContent=cs?
+      two(Math.floor(cs/6000))+':'+two(Math.floor(cs/100)%60)+'.'+two(cs%100):'尚未通关';
+    card.querySelector('em').textContent='★'.repeat(m.best_stars[role]);
+  }
+  const state=$('#mergeState');
+  state.classList.toggle('done',!!m.merged);
+  const task=m.practice?'练习':m.mission===1?'极速接线':m.mission===11?'自由挑战':'第 '+String(m.level).padStart(2,'0')+' 关';
+  const summary=!m.online?'已断联':pair?'待吸合':!m.docked?'已拉开':
+    m.merged?'已合并':'同步中';
+  state.textContent=task+' · '+summary;
+}
 function show(m){
   meta=m;
   const paused=m.simulation.paused,vent=m.phase==='vent',pair=m.phase==='pair',inAir=!m.docked;
+  if(progressView)showProgress(m,paused);
   // A shared simulator may already be mid-round in another tab.
   if(initialScene){
-    const action={tactile:45,sample:46,pulse:47,sync:48,'sync-demo':49}[initialScene];
+    const action={vent:33,options:65,free:66,wireless:67,firewall:42,'firewall-demo':64,records:34,tactile:45,sample:46,pulse:47,sync:48,'sync-demo':49,...campaignLobbies,'hybrid-demo':51,'relay-demo':53,'grid-demo':55,'critical-demo':57,'final-demo':59,maze:60}[initialScene];
     if(pair && m.online && typeof action==='number')shortcut(action);
     initialScene=null;
   }
-  const finale=vent||(m.phase==='result'&&m.solved===3);
+  const finale=vent||(m.phase==='result'&&m.solved===(1<<m.slots)-1);
   $('.pair').classList.toggle('finale',finale);
   $('.pair').classList.toggle('docked',!!m.docked&&!finale);
   const tab={pair:0,lobby:1,armed:1,play:2,vent:3,result:4}[m.phase];
@@ -318,35 +452,63 @@ function show(m){
   $('#join').textContent=m.docked?'拉开设备':pair?'模拟吸合':'重新吸合';
   $('#join').hidden=vent&&inAir;
   $('#join').disabled=paused||!m.calibrated||!m.online;
+  if(!vent||!m.advanced)turned=false;
+  const turn=$('#turn');
+  turn.hidden=!vent||!m.advanced||!inAir||!!m.manual;
+  turn.disabled=paused||!m.online;
+  turn.setAttribute('aria-pressed',String(turned));
+  turn.textContent=turned?'已转半圈 · 回正':'专家正向 · 转半圈';
   for(const b of contacts){
-    b.hidden=!vent||!inAir;
+    const caption=b.dataset.normal;
+    b.textContent=turned?caption.slice(0,-1)+caption[2]:caption;
+    b.hidden=!vent||!inAir||!!m.manual;
     b.disabled=paused||!m.online||!m.can_snap;
   }
   $('#deal').hidden=!m.online||!['pair','play','result'].includes(m.phase);
   $('#firewall').hidden=!m.online || (m.phase==='play' && m.mission===2) || vent || m.phase==='armed';
   $('#runes').hidden=!m.online || (m.phase==='play' && m.mission===3) || vent || m.phase==='armed';
-  const training=m.mission===4 && m.phase==='play';
+  const combo=m.slots>=3 && m.phase==='play';
+  const training=!!(m.gravity_slot||m.pulse_slot) && m.phase==='play';
+  $('.controls').classList.toggle('quick',pair||m.phase==='lobby');
+  const picker=pair||m.phase==='lobby';
+  if(!picker)older=false;
+  $('#older').hidden=!picker||!m.online;
+  $('#older').textContent=older?'返回新关卡':'其他关卡';
+  $('#older').setAttribute('aria-expanded',String(older));
+  $('#grid').hidden=$('#critical').hidden=$('#final').hidden=$('#maze').hidden=!picker||!m.online||older;
+  $('#hybrid').hidden=$('#relay').hidden=!picker||!m.online||!older;
   const tandem=m.mission===5 && m.phase==='play';
-  $('#sync').hidden=!m.online||!(pair||m.phase==='lobby');
-  $('#tactile').hidden=!m.online||training||tandem||vent||m.phase==='armed';
-  if(training||tandem){
+  $('#sync').hidden=!m.online||!picker||!older;
+  $('#tactile').hidden=!m.online||training||tandem||combo||vent||m.phase==='armed';
+  if(training||tandem||combo){
     $('#runes').hidden=$('#firewall').hidden=true;
     $('#join').hidden=inAir;
   }
-  const steering=training&&m.focus===1;
+  if(picker&&!older)$('#runes').hidden=$('#firewall').hidden=$('#tactile').hidden=true;
+  if(m.phase==='lobby' && m.level){
+    for(const id of ['older','firewall','runes','tactile','sync','hybrid','relay','grid','critical','final','maze'])
+      $('#'+id).hidden=true;
+  }
+  const steering=training&&!!m.focus&&m.focus===m.gravity_slot;
   $('#tilt').hidden=!steering;
   angle.disabled=paused||!m.online;
   if(!steering||!m.online)direction=null;
-  $('main').classList.toggle('training',training);
+  const maze=mazeLive(m);
+  $('#steer').hidden=!maze||m.maze>=3;
+  for(const b of steeringButtons)b.disabled=paused||!m.online;
+  if(!maze||paused||!m.online||m.maze>=3)clearAxes();
+  $('main').classList.toggle('training',steering||!!maze);
   for(const b of positions){
     b.disabled=paused||!m.online;
     const active=Number(b.dataset.roll||0)===Math.sign(m.tilt?.[0]) && Number(b.dataset.pitch||0)===Math.sign(m.tilt?.[1]);
     b.setAttribute('aria-pressed',String(active));
   }
   playPulse(m);
-  $('#deal').textContent=m.phase==='play'?'换题重开':'随机开局';
-  $('#example').hidden=!m.online||(!pair&&m.phase!=='play');
-  $('#example').textContent=tandem?'双轴示例':training?'触觉示例':'教学示例';
+  $('#deal').textContent=m.practice?'重新练习':m.phase==='play'?'换题重开':'随机开局';
+  $('#example').hidden=!m.online||(pair&&older)||(!pair&&m.phase!=='play');
+  $('#example').textContent=m.practice?'挑战终关':m.mission===2?'防火墙示例':combo?'本关示例':tandem?'双轴示例':training?'触觉示例':'教学示例';
+  if(pair&&!older)$('#deal').hidden=$('#example').hidden=true;
+  if(pair&&older&&m.online)$('#example').hidden=false;
   $('#net').textContent=m.online?'模拟断联':'恢复连接';
   $('#net').classList.toggle('lost',!m.online);
   $('#net').disabled=paused;
@@ -356,34 +518,80 @@ function show(m){
   $('#failure').hidden=m.phase!=='result';
   $('#failure').textContent=m.result===1?'查看失败':'查看成功';
   const hints={
-    pair:'模拟吸合后一起准备，或点「双轴试玩」直接体验两人控制同一个准星。',
+    pair:older?'点击关卡直接试玩，或模拟吸合进入大厅。':'直接选择关卡，或先练习穿越红外线。模拟吸合可进入大厅交换角色。',
     lobby:'分别在两块屏幕点「准备就绪」。现场端可切换任务，任一端可交换角色。',
     armed:m.docked?'点击「拉开设备」开始本局。':'两台设备正在确认分离…',
     play:m.docked?'本局仍在计时。拉开设备后继续解谜。':m.focus?'专家按顺序查表。现场端沿线短划，看到「松手剪断」后松开。已剪断的线不会再次扣分。':'点击现场端的面板开始解谜，专家可在另一块屏幕上标记规则。',
     vent:m.docked?'拉开设备后再对接，保持吸合只判定一次。':!m.can_snap?'正在确认两台设备已分开…':
       m.retry_dock?'颜色不变。按新的累计失误次数重新查表，再模拟吸合。':'互报核心颜色，各自按搭档颜色和失误次数查表。下方按钮模拟两台设备吸合。',
-    result:m.docked?'点击屏幕上的「再来一局」后，拉开设备即可重新开始。':'点击「重新吸合」，然后重试或返回大厅。'
+    result:m.docked?(m.can_next?'点「下一关」继续战役，或点「重试」刷新本关成绩。拉开设备即可开局。':'点「再来一局」后，拉开设备即可重新开始。'):'点击「重新吸合」，然后重试或返回大厅。'
   };
-  if(m.mission===2 && !m.docked && m.phase==='play'){
+  if(m.level>=6&&!m.manual){
+    hints.lobby='大厅只显示难度。两边点「准备就绪」，再点「拉开设备」抽取本局模块。';
+    hints.armed=m.docked?'双方已就绪。点「拉开设备」，确认分离后随机抽题。':'正在确认分离，随后抽取本局模块。';
+  }
+  if(vent&&m.advanced&&inAir&&m.can_snap)
+    hints.vent='互报颜色，按失误数查表。两人查到同一边时点「转半圈」，查到相对边时保持正向。';
+  if(m.map_slot && !m.docked && m.phase==='play'){
     if(!m.focus)hints.play='任选一项开始。四线面板与激光防火墙都完成后，进入磁吸终局。';
-    if(m.focus===2)hints.play='现场端点机器人上下左右的相邻格，或按方向键。专家按住开关或键盘 A、B 开门。过门时先点门格，再点另一侧。';
+    if(m.focus===m.map_slot)hints.play=m.tab+1!==m.focus?'专家点「防火墙」切换到图纸。':
+      !m.matched?'现场端描述菱形和圆环的位置，专家点选两个图形都对得上的图纸。':
+      '现场端点相邻格或按方向键移动。红色箭头指向下一格。专家按住 A、B 开门，等搭档走出再松手。';
   }
-  if(m.mission===3 && !m.docked && m.phase==='play'){
-    if(!m.focus)hints.play='任选一项开始。四线面板和古代符文都完成后，进入两次磁吸放电。';
-    if(m.focus===2)hints.play='现场端描述四个图形。专家找出共同列，从上到下报顺序，可直接读表或点选标记。';
+  if(m.rune_slot && !m.docked && m.phase==='play'){
+    if(!m.focus&&m.mission===3)hints.play='任选一项开始。四线面板和古代符文都完成后，进入两次磁吸放电。';
+    if(m.focus===m.rune_slot)hints.play='现场端描述四个图形。专家找出共同列，从上到下报顺序，可直接读表或点选标记。';
   }
-  if(tandem&&!m.docked){
+  if(m.sync_slot && m.phase==='play' && !m.docked){
     if(!m.focus)hints.play='任选一项开始。古代符文和双轴同步锁都完成后，继续两次磁吸放电。';
-    if(m.focus===1)hints.play='现场端描述图形，专家切到「符文表」查找共同列，从上到下报顺序。';
-    if(m.focus===2)hints.play=m.tab===1
+    if(m.focus===m.sync_slot)hints.play=m.tab+1===m.focus
       ?'现场端拖纵轴避红区，专家拖横轴对准绿框。一起按「同步」，也可按 F（现场）和 J（专家），相差不超过 650 毫秒。'
       :'专家点「同步锁」切换到横轴控制台。';
   }
   if(training&&!m.docked){
     if(!m.focus)hints.play='任选一项开始。两项都完成后，继续两次磁吸放电。';
-    if(m.focus===1)hints.play='按专家口令短按或长按空格。方向键选姿态，拖动滑杆调角度，看倒计时松手。';
-    if(m.focus===2)hints.play=soundUnavailable?'声音未启用，请允许浏览器播放声音，再点「再听一次」。':
+    if(m.focus&&m.focus===m.gravity_slot)hints.play='按专家口令短按或长按空格。方向键选姿态，拖动滑杆调角度，看倒计时松手。';
+    if(m.focus&&m.focus===m.pulse_slot)hints.play=soundUnavailable?'声音未启用，请允许浏览器播放声音，再点「再听一次」。':
       '电脑用三拍声音模拟振动。现场端报长短，专家查表。可反复播放，选好频段再锁定。';
+  }
+  if(combo&&!m.docked&&!m.focus)
+    hints.play='任选一张卡开始。专家切到亮点所在的标签，全部完成后再磁吸放电。';
+  if(m.maze_slot&&m.phase==='play'&&!m.docked){
+    if(!m.focus)hints.play=m.solved===(1<<(m.maze_slot-1))-1?'迷宫已开启。现场点迷宫卡片，两端一起放平。':'先完成其他模块，再一起进入红外迷宫。';
+    if(maze)hints.play=m.maze===4?'练习完成。可重新练习或直接挑战终关。':
+      m.maze===3?'球已停稳。现场按 F，专家按 J，或一起点两端的「同步断电」。':
+      '按住 W / S 控制上下，按住 ← / → 控制左右。也可按住下方按钮。松开放平。避开红色光束，在铜环和闪电标记处各停稳一次。';
+  }
+  if(progressView){
+    hints.pair='点「模拟吸合」合并两端成绩，也可以先换一台设备。';
+    hints.lobby=m.docked?'点任一屏的「交换角色」查看成绩。要换搭档，先拉开设备并等两台回到配对页。':'正在确认分离，回到配对页后可换搭档。';
+  }
+  const preview=previewView && (pair || (m.sandbox && m.phase==='lobby' && !m.ready));
+  for(const b of document.querySelectorAll('[data-preview]')){
+    b.hidden=!preview || (b.dataset.preview==='67' ? !!m.blocked : m.menu && Number(b.dataset.preview)===64+m.menu);
+    b.disabled=paused||!m.online;
+  }
+  if(preview || m.menu || m.manual || m.mission===11 || m.blocked){
+    for(const name of ['deal','example','firewall','runes','sync','tactile','hybrid','relay','grid','critical','final','maze','older']) $('#'+name).hidden=true;
+    if(m.manual||m.blocked||m.menu) $('#join').hidden=true;
+    $('#failure').hidden=true;
+  }
+  if(preview && pair) hints.pair='选择一项试玩，或点「模拟吸合」进入普通大厅。';
+  if(m.mission===11){
+    if(!m.focus && !m.maze_slot) hints.play='按约定的挑战码合作解题。自由挑战不计入战役成绩。';
+    if(m.docked) hints.result='点「同题再战」重开当前挑战，也可以回大厅换题。';
+  }
+  if(m.phase==='play' && m.focus && m.focus===m.rune_slot)hints.play='现场描述图形，专家点「符文」查列，从上到下报顺序。';
+  if(m.menu===1) hints.lobby='点任一端修改设置。专家计时只影响手册，关闭振动可改用灯光辨认三拍。';
+  else if(m.menu>=2) hints.lobby='现场端选两到四个模块，也可以输入四位挑战码。专家端同步查看。';
+  if(m.sandbox) hints.lobby+=' 当前为独立试玩，已临时开放自由模式，退出后不保存。';
+  if(m.focus && m.focus===m.pulse_slot && (!m.volume || (m.options&2))) hints.play='现场端点「播放灯光」，按闪烁时长报出三拍。专家查表。';
+  if(m.blocked) hints.pair='模拟磁吸校准失败。依次长按两端的无线配对按钮各 1.5 秒。';
+  if(m.manual) {
+    if(!m.menu) hints.lobby='无线组队已完成，双方准备后自动开始。';
+    hints.armed='即将自动开始。';
+    hints.vent='各自在本机查表，向目标边滑动，两端要在 1.5 秒内完成。';
+    hints.result='可直接重试或回大厅。';
   }
   const hint=paused?'模拟已暂停，点「继续」恢复操作。':!m.online?'已模拟断联，点「恢复连接」重新同步。':hints[m.phase];
   if($('#status').textContent!==hint)$('#status').textContent=hint;

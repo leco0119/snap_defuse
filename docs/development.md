@@ -2,7 +2,24 @@
 
 这是一个 ESP-Mosaico 应用仓库。模拟器、主机测试和固件构建都从上级工作区取得依赖。请保持 `esp-mosaico-vibe/projects/snap_defuse` 的目录关系。
 
-> 当前源码为 **1.7.1**，包含符文密语、触觉脉冲和双轴同步锁。应用版本见 [CMakeLists.txt](../CMakeLists.txt) 和 [sdkconfig.defaults](../sdkconfig.defaults)。打开本机试玩链接前，请先启动双屏模拟器。
+> 当前发布版 [2.0.0](progress.md#200-双机更新) 的 ELF 指纹以 `6f3f683d` 开头。第 8、9、10 关分别限时 180、165、150 秒。包含[十关重排](campaign.md)、[本地成绩、星级和重试](records.md)、[双机进度合并](progress-merge.md)及[大厅设置、自由挑战与无线组队](operations.md)。应用版本见 [CMakeLists.txt](../CMakeLists.txt) 和 [sdkconfig.defaults](../sdkconfig.defaults)。打开本机试玩链接前，请先启动双屏模拟器。
+
+## 安装发布包
+
+两台均已配备 Vibe Mode 的 ESP-Mosaico 可使用[同一份 2.0.0 安装包](https://github.com/leco0119/snap_defuse/releases/download/v2.0.0/snap_defuse-2.0.0.irisfw)。下载 [SHA256SUMS.txt](https://github.com/leco0119/snap_defuse/releases/download/v2.0.0/SHA256SUMS.txt) 核对文件完整性。以下步骤使用上级 ESP-Mosaico 工作区和官方 CLI。安装会重启选中的设备并替换应用，每次只更新一台。
+
+1. 将两个文件放在同一目录。确认 `Get-FileHash -Algorithm SHA256 .\snap_defuse-2.0.0.irisfw` 的结果与校验文件一致。
+2. 在工作区根目录按下方实机固件章节的指引检查设备占用、实时身份并保存日志与有效崩溃记录。当前项目应为 `projects/snap_defuse`。
+3. 对已确认身份的设备使用本地包。将路径和完整设备 ID 换成自己的值。使用 `--bundle` 时省略 `--project` 和 `--skip-build`。
+
+```powershell
+$device = '<已核对的完整设备 ID>'
+$bundle = '<下载目录>\snap_defuse-2.0.0.irisfw'
+python mosaico.py iris system-update --device-id $device --bundle $bundle --json
+python mosaico.py iris device-status --project projects/snap_defuse --device-id $device --json
+```
+
+4. 核对设备 ID、更新后的启动 ID、版本 `2.0.0`、固件指纹和首帧健康状态。分开放平完成校准后，再更新另一台。已装同版的两台进入大厅，选择「09 临界质量」，现场端应显示 165 秒。
 
 ## 1　准备工作区
 
@@ -45,13 +62,17 @@ python -m pip install --only-binary=:all: --target .codex-runs/host-cc ziglang==
 
 打开 [双屏模拟器](http://127.0.0.1:8462/)。端口占用时可以换用其他端口。按 Ctrl+C 结束。
 
-- 「模拟吸合」进入大厅。两端各自准备后点「拉开设备」。第一次试玩也可以直接点「随机开局」。
-- 「双轴试玩」打开大厅第 6 项「双轴同步锁」。用鼠标或触屏拖动各自的滑杆，F 和 J 分别按下现场端与专家端的同步键。[双屏示例与操作路线](sync-interaction.md)
-- 「符文试玩」打开现场端键盘和专家端符文表。完整流程从大厅第 4 项「符文密语」进入。[双屏操作示例](m5-interaction.md)
-- 「触觉试玩」打开大厅第 5 项「触觉脉冲」。按住空格，方向键模拟倾斜，拖动「幅度」滑杆调角度。用 Tab 聚焦滑杆后可用方向键每次调 1°。三拍由浏览器用声音模拟。点「触觉示例」重现种子 40。[双屏操作示例](tactile-interaction.md)
+- [自由组题](http://127.0.0.1:8462/?play=free)和[设置](http://127.0.0.1:8462/?play=options)可临时解锁试玩，动作码为 66 和 65。[无线组队](http://127.0.0.1:8462/?play=wireless)模拟校准失败，动作码为 67。详见[双屏操作](operations.md)。点「重置」回配对页，再从下方切换试玩。
+- 「模拟吸合」进入大厅。两端各自准备后点「拉开设备」。配对页点「其他关卡」可进入前七关的试玩和教学示例。多标签页共用同一对设备，切换直达链接前请先重置回配对页。
+- 点击 06～10 的关卡按钮先进入[难度预览大厅](campaign.md)。双方分别准备，点击「拉开设备」，分离确认满 600 毫秒时抽取模块。专家点亮点所在的页签打开对应手册。[三模块试玩说明](combo-interaction.md)
+- 08～10 都可能抽到红外迷宫。其他题完成后才能打开迷宫。双方查到同名边时，点「转半圈」再选对应吸合方式。[放电和固定示例](master-interaction.md)
+- 「迷宫练习」直接从起点开始，可用 W / S 和 ← / → 操控，停稳后按 F / J。[操作和路线](dynamic-maze.md)
+- 「双轴试玩」打开大厅第 5 关「双轴同步锁」。用鼠标或触屏拖动各自的滑杆，F 和 J 分别按下现场端与专家端的同步键。[双屏示例与操作路线](sync-interaction.md)
+- 「符文试玩」打开现场端键盘和专家端符文表。完整流程从大厅第 2 关「符文密语」进入。[双屏操作示例](m5-interaction.md)
+- 「触觉试玩」打开大厅第 3 关「触觉脉冲」。按住空格，方向键模拟倾斜，拖动「幅度」滑杆调角度。用 Tab 聚焦滑杆后可用方向键每次调 1°。三拍由浏览器用声音模拟。点「触觉示例」重现种子 40。[双屏操作示例](tactile-interaction.md)
 - 「防火墙试玩」直达随机地图。完整流程从大厅用箭头切换到「防火墙突围」，再准备、拉开。专家点选「防火墙」查看图纸。单人测试可按住键盘 A 或 B 操作专家开关，同时用方向键移动。键盘事件转换成两路触摸，交换角色后跟随各自屏幕。
 - 「教学示例」使用种子 1499，编号为 `S39-3A9`。从三线页点「返回」，打开四线面板，同时把专家手册切到四线，便能重现[四线教学题](images/03-serial.png)。
-- 「换题重开」保留角色、难度、当前面板与手册页，清空进度和标记。
+- 「换题重开」保留角色、难度、普通面板与手册页，清空进度和标记。在终关迷宫里换题会回到总览，第四格重新锁定。
 - 「模拟断联」用于检查提示和重连。计时由现场端掌握，专家标记只存在本机。
 - 「04 磁吸终局」直接进入随机放电题。双方在自己的只读表中按搭档颜色和失误数找方向，用屏幕外的按钮模拟吸合。点击「拉开设备」并保持分开 600 毫秒，才能再次对接。
 
@@ -69,25 +90,48 @@ ctest --test-dir build-host -C Release --output-on-failure
 .\tools\simulator\Run-M3.ps1 -Mode firewall
 ```
 
-以下三组回放分别验证符文密语、触觉脉冲和双轴同步锁。
+以下回放分别验证符文密语、触觉脉冲、双轴同步锁、三模块和四模块任务，以及动态迷宫与终关。
 
 ```powershell
 .\tools\simulator\Run-M3.ps1 -Mode runes
 .\tools\simulator\Run-M3.ps1 -Mode tactile
 .\tools\simulator\Run-M3.ps1 -Mode sync
+.\tools\simulator\Run-M3.ps1 -Mode campaign
+.\tools\simulator\Run-M3.ps1 -Mode balance
+.\tools\simulator\Run-M3.ps1 -Mode checkpoints
+.\tools\simulator\Run-M3.ps1 -Mode combo
+.\tools\simulator\Run-M3.ps1 -Mode master
+.\tools\simulator\Run-M3.ps1 -Mode maze
+.\tools\simulator\Run-M3.ps1 -Mode operations
 ```
+
+`balance` 运行 [verify_balance.py](../tools/simulator/verify_balance.py)，用九组题面和四种操作节奏比较第 10 关的 125～165 秒时限。候选时限用临时源码编译，轨迹与双屏结算图保存在 `build-host/balance/`。见[实机分段与时限对照](balance.md)。
+
+`checkpoints` 运行 [verify_checkpoints.py](../tools/simulator/verify_checkpoints.py)，回放第 8、9 关的 36 组组合及两种迷宫复位。默认每组 3 个题面，轨迹与双屏结算图保存在 `build-host/checkpoints/`。见[逐组结果与第 9 关候选时限复现命令](checkpoints.md)。
+
+`operations` 运行 [verify_operations.py](../tools/simulator/verify_operations.py)，覆盖四位挑战码、两端改设置、长按组队、滑动放电、退出后重新校准与解锁。临时存档与日常试玩分离，双屏图保存在 `build-host/operations/`。
 
 `check` 通过双端触摸和模拟接触运行场景，输出原生画面及状态到 `build-host/m3/`。覆盖两次放电、失误后换边、断联重查和极速模式失败复盘。`replay` 通过项目 CLI 回放 [993 帧轨迹](../tools/simulator/walkthrough.json)，核对零失误通关、两端副本、状态哈希和最终画面 SHA-256。两次检查要使用同一版代码与字体。
 
 回放中的吸合动作码 20、21、25、26 分别表示第一台设备使用右、左、顶、底边，第二台使用相对的边。22 为分离，23 切换模拟断联，24 模拟同名边错误。模拟器按钮按角色映射，换角后两台设备的动作也相应互换。
 
-`firewall` 用两路触摸先过地图再解四线，重试后交换角色，反向走图并改变解题顺序。还会检查关门回退、超时、断联、激光、重复触摸和失败复盘。原生截图、场景轨迹和状态写入 `build-host/m4/`。脚本再用项目 CLI 回放首局，核对两端状态、零失误结算和最终画面。主机测试 `test_firewall` 另行枚举全部 48 种开局，`test_radio` 注入丢包与重复包。
+`firewall` 用两路触摸先过地图再解四线，重试后交换角色，反向走图并改变解题顺序。还会检查关门回退、超时、断联、激光、重复触摸和失败复盘。原生截图、场景轨迹和状态写入 `build-host/m4/`。脚本再用项目 CLI 回放首局，核对两端状态、零失误结算和最终画面。动作码 42 进入随机防火墙，64 打开固定示例，40 在地图内换图。脚本还通过触摸操作分别走完六张图纸，检查错误匹配、重新选图和专家端不显示激光。主机测试 `test_firewall` 另行验证 302 种开局和 4,728 个巡逻起步时机，`test_radio` 注入丢包与重复包。
 
 `runes` 先走一局固定种子 40 的符文、四线、两次放电，再交换角色测误按、断联、失败和超时。脚本使用两个指针操作 C 画面，输出在 `build-host/m5/`，并调用 CLI 回放首局，比对双端快照序号、终态和最终画面。主机测试 `test_runes` 穷举标记组合，`test_render` 检查 30 个格子的命中和局部绘制。
 
 `tactile` 通过原生指针和 IMU 事件验证长按、姿态锁定与回落、分秒判定、脉冲重播、频段拖动、返回、断线、交换角色与两种完成顺序。结果和回放写入 `build-host/tactile/`。从配对页可打开[随机题](http://127.0.0.1:8462/?play=tactile)、[重力示例](http://127.0.0.1:8462/?play=sample)或[脉冲示例](http://127.0.0.1:8462/?play=pulse)。动作码 46、47 使用同一种子 40，分别打开重力按钮与脉冲解码。已有对局会保留，切换链接前可点「重置」。修改 `components/` 或 `tools/simulator/` 下的 C 源码后重新启动进程，避免页面已更新而原生程序仍是旧版。
 
+`campaign` 按玩家操作依次选关，验证 01～10、两项加练、换角、模拟断线和连续换题。动作码 68～72 分别停在第 06～10 关的大厅，与网页入口一致。每关的双屏画面写入 `build-host/campaign/`。详见[难度与组合](campaign.md)。
+
+`combo` 用两路触摸、IMU 输入和模拟吸合连续完成 L6 与 L7，再检查换角、跨行取消、第五行误剪、断联、重试、换题和超时。轨迹、结算和原生画面在 `build-host/combo/`。动作码 50、52 分别随机进入两关，51、53 进入种子 40 的示例。`test_combo` 检查全部 24 种关卡、顺序与角色组合，另测长局计时及错误快照。
+
 `sync` 验证两种模块顺序、换角、单次与连续拖动、碰撞回弹、同步超时、重试、断联和两次放电。在 `build-host/sync/` 保存原生画面、输入和回放。动作码 48 为随机双轴题，49 为固定种子 40。主机测试 `test_sync_lock` 检查 10 万个种子的可达性及 650/651 毫秒边界，`test_radio` 覆盖丢包、重复帧和专家快速连按的顺序。
+
+- `records` 通过临时存档验证首次通关、破纪录、平纪录、快速重试、跨实例恢复和双端进入下一关。执行 `.\tools\simulator\Run-M3.ps1 -Mode records` 后在 `build-host/records` 查看双屏图和 `checks.json`。
+- `progress` 使用临时文件和原生双屏引擎验证 A、B、C 三份存档。20 个状态和截图在 `build-host/progress`。动作码 62 和 63 分别更换左机、右机，仅在已拉开、在线、未暂停的配对页生效。模拟器兼容原来的 78 字节双机文件，下一次保存写入三份共 117 字节。每台设备的 39 字节格式保持不变。
+- `partners` 先执行上述验证，再启动只读示例。执行 `.\tools\simulator\Run-M3.ps1 -Mode partners -Port 8464`，打开[三机示例](http://127.0.0.1:8464/?play=progress)。`SNAP_DEFUSE_DEMO` 只读取示例，重置时重新载入。普通试玩继续使用 `SNAP_DEFUSE_SAVE`。
+- `master` 运行 L8 与 L9 的触摸、交换角色、正反向对接、重试和断联回放。动作码 54、56 随机开局，55 固定为种子 1942，57 固定为种子 40。正向边用 20、21、25、26，倒转后的右、左、顶、底同名边用 24、27、28、29。
+- `maze` 先练习，再跑前三题、红外迷宫、同步按键和两次放电。动作码 58、59 对应随机终关与固定种子 40，60、61 对应两种练习角色分配。练习独立于战役结算。两组验证分别在 `build-host/master` 和 `build-host/maze` 生成按帧输入、状态与双屏原图。复跑时比对结算状态和最终图像。
 
 ## 4　实机固件
 
@@ -140,6 +184,10 @@ python tools/board/gestures.py ./snap-runs/session
 
 第一个脚本输出事件时间线、配对结果和摘要。1.5.0 的 `SDGAME` 增加任务号和符文进度，配对时同时核对 `mission`、`rune` 和 `vents`，旧记录中缺失的字段留空。第二个脚本提取现场端手势和各阶段刷新样本。符文操作在 `gestures.csv` 中标为 `rune_*`，提交时 `row` 为从左上到右下的键位 1 至 4。是否按对需核对 `SDRUNE` 和失误数。两路接收时间差包含 USB 和网关延迟。原始日志、设备截图和网关状态可能包含硬件标识，建议留在本地。历史磁吸回放有单独的[采集约束](../components/app_link/README.md)。
 
+### 核对随机关
+
+按设备启动记录、局号和关卡配对。以 `SDDEAL` 检查大厅及双方就绪时的空卡片，确认现场端只在分离满 600 毫秒时记录一次 `SDDRAW`。开局后比对两端的 `seed` 和 `cards`。迷宫碰撞和复位用 `SDRESET` 的游戏时间、坐标、铜环标志和失误数核对。结算对照 `SDGAME` 与 `SDSPLIT`。只有进入放电后才计算放电耗时，单列最后一题完成时补到 15 秒的时间。参照[第 09 关实测](progress.md#1111-实机基准)与[第 10 关实测](balance.md#1112-双机试玩)。
+
 ### 核对两次磁吸放电
 
 1. 在 `timeline.csv` 按 `session` 找同一次 `MAGLAB attached`。核对两端的 `local` 和 `peer` 互换，`rot=0`。同一会话每端只应有一次 `MAGLAB counted`，两端的 `total` 相同。仅出现单端 `contact` 不能算成功。
@@ -183,5 +231,21 @@ python -m unittest discover -s tools/board -p test_sync_lock.py
 | B | `gate=2` | 向下 1 → 6 → 11，向上反过来 |
 
 一次 `move_right` 只表示提交了向右移动。要确认过门，需要看到机器人进门再到达对侧，关门后仍在对侧。关门时若还在门格中，会出现 `note=10` 并退回入口。若只有一次移动，检查第二次 `SDTOUCH` 是否点在门另一侧相邻的格子上，按下和抬手是否在同一格，期间是否滑出该格或触发回退。
+
+## 红外迷宫实机复核
+
+两台都安装 1.9.1 后，从现场端大厅第 01 项向左翻一次，选择「自由练习 / 双人倾斜」下的「红外迷宫」。双方准备、拉开并放平。现场端前后倾，专家端左右倾。撞线后在安全点放平即可重试。重新吸合返回大厅，在练习卡上再点左箭头进入「11 零失误传奇」。
+
+按上文保存两端同一轮的 `*-post.jsonl` 启动快照和 `*-stream.jsonl` 原始日志。从应用目录运行下面的命令，模型程序选用与实机一致的源码构建。
+
+```powershell
+python -B tools/board/maze.py <日志目录> --model build-verify/Release/test_maze.exe
+```
+
+- `maze-axes.csv` 保存设备时钟下的采样时间、独立轴的输入序号和角度。1.9.1 的默认安装方向下，现场端取 −pitch，专家端取 −roll。若已在配对页做过右沿向下校准，两轴直接使用校准后的角度。默认 ±3° 内静止，20° 达到单轴限速。
+- `maze-views.csv` 用局号和快照版本匹配双方提交到显示驱动的画面。两端分别记录球心、倾角、扫动时钟、中继点、碰撞类型和同步按键结果。没有配对的版本可能被显示队列合并，不能直接算作无线丢包。
+- `maze.json` 的 `presentation` 按现场端 A 和专家端 E 分开统计。用本机连续送屏完成的时间间隔计算 FPS。`moving` 只统计相邻两帧都处于运动阶段的区间，排除回中、复位、停靠和完成画面。每 40 毫秒发布一次快照是目标节奏，实际送屏间隔以 `SDMZ` 为准。
+- `maze.json` 汇总同版本差异、复位、碰撞和延迟。专家端从提交输入到看到对应回传快照的时间用本机时钟计算。跨机计时利用双方发送先于接收的关系约束时钟差，只报告可推导的上界。记录的是送显完成时间，屏幕发光延迟和玩家主观手感仍要单独确认。
+- 碰撞复核按球心坐标、扫动时钟与中继标志调用 `test_maze --contacts`。脚本另算球边到各线段或端点的最小净距，单位为像素。命中类型 1 为边框，2 为带缺口的红外线，3 为下方回扫线。只有采到的帧能复核，未显示的中间帧不作推断。
 
 [开发进展](progress.md) · [应用质量工具](../tools/quality/README.md) · [工作区游戏指南](https://github.com/esp-mosaico/esp-mosaico-vibe/blob/1872fd88c01d7807556d01fd2a19864e40a307c9/docs/game-development_CN.md)
