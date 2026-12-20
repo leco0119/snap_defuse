@@ -127,6 +127,9 @@ static int serialize(const void *value,char *out,size_t len)
     unsigned slots=sd_slots(sd_deck(s));
     bool hidden=level && s->phase<SD_PLAY;
     unsigned visible=hidden?SD_MISSIONS:sd_deck(s);
+    unsigned course=0;
+    if(m->practice || sd_in_maze(s)) course=m->map+1u;
+    else if(sd_slot(visible,MOD_MAZE)) course=sd_maze_map(s->mission,s->seed)+1u;
     unsigned tiers[4]={0};
     if(level) for(unsigned i=0;i<slots;i++) tiers[i]=1u+sd_tier(s->mission,i+1);
     if (slots==4) snprintf(extra,sizeof extra,",%u",(unsigned)s->split[3]);
@@ -148,7 +151,7 @@ static int serialize(const void *value,char *out,size_t len)
         "\"aim\":[%u,%u],\"first\":%u,\"delta_ms\":%u,\"sync_epoch\":%u,"
         "\"tilt\":[%d,%d],\"hold_ms\":%u,\"press\":%u,\"pose_locked\":%u,\"band\":%u,\"tp_error\":%u,"
         "\"playback\":%u,\"play_ms\":%u,\"beats\":[%u,%u,%u],\"gap\":%u,"
-        "\"maze_slot\":%u,\"maze\":%u,\"practice\":%u,\"ball\":[%u,%u],\"clock\":%u,"
+        "\"maze_slot\":%u,\"maze\":%u,\"practice\":%u,\"maze_map\":%u,\"ball\":[%u,%u],\"clock\":%u,"
         "\"relay\":%u,\"hit\":%u,\"neutral_ms\":%u,\"axes\":[%d,%d],"
         "\"units\":[%u,%u],\"cleared\":[%u,%u],\"merged\":%u,\"profile_tx\":[%u,%u],"
         "\"can_next\":%u,\"stars\":%u,\"best_cs\":[%u,%u],\"best_stars\":[%u,%u],\"record\":%u,\"previous_cs\":%u,"
@@ -175,7 +178,9 @@ static int serialize(const void *value,char *out,size_t len)
         t->roll,t->pitch,t->hold_ms,t->pressed,t->pose_locked,t->band,t->error,t->playback,t->play_ms,
         t->play_ms?tp_beat_ms(pattern,0):0,t->play_ms?tp_beat_ms(pattern,1):0,
         t->play_ms?tp_beat_ms(pattern,2):0,TP_GAP_MS,
-        sd_slot(visible,MOD_MAZE),m->phase,m->practice,m->x,m->y,m->clock,
+        sd_slot(visible,MOD_MAZE),m->phase,m->practice,
+        course,
+        m->x,m->y,m->clock,
         m->relay,m->hit,m->hold,m->horizontal,m->vertical,
         p->unit[0],p->unit[1],sd_cleared(&l->book.profile),sd_cleared(&r->book.profile),
         (unsigned)(l->exchange.matched && r->exchange.matched),p->profile_seq[0],p->profile_seq[1],

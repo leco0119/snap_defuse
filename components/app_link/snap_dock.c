@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "snap_dock.h"
 
-/* In the 2026-12-16 captures a side approach paired BOTTOM for up to 280 ms.
- * Use the same hold on BOTH boards, including the TOP end of TOP/BOTTOM. */
+/* A side approach can briefly resemble a bottom contact. Apply the same
+ * hold at both ends, including the top end of a top/bottom pairing. */
 #define BOTTOM_HOLD_MS 350U
 #define RETRY_MS 100U
 #define RECONCILE_MS SNAP_LINK_LOST_MS

@@ -1,9 +1,5 @@
-# Device composition root
+# 应用入口
 
-ESP-IDF invokes app_main once. It initializes NVS and ESP-Iris, retains Vibe Mode access,
-then starts app_play. Display, game and audio resources are owned until reboot. The
-renderer accepts the application after completing its first physical frame.
-Component pins are in idf_component.yml. The original Snap Lab resources are still
-packaged for compatibility with the existing partition layout.
+ESP-IDF 从 [main.c](main.c) 的 `app_main` 启动。它先执行 ESP-Iris 启动探测，初始化 NVS 和更新支持，再调用 [app_play_start](../components/app_play/app_play.c) 启动游戏。
 
-See the [application guide](../README.md) for simulator, build and installation steps.
+组件依赖见 [idf_component.yml](idf_component.yml)，闪存布局见 [partitions.csv](../partitions.csv)。继续阅读[设备主循环](../components/app_play/README.md)或[源码构建](../docs/development.md#构建固件)。

@@ -57,7 +57,7 @@ static void optics(panel_t *p,mz_point_t pt,bool mount)
 {
     int x=X+px(pt.x),y=Y+px(pt.y);
     if(mount) {
-        bool edge=pt.x==MZ_W*MZ_UNIT;
+        bool edge=!pt.x || pt.x==MZ_W*MZ_UNIT;
         int w=edge?6:11,h=edge?11:6;
         rim(p,x-w,y-h,2*w+1,2*h+1,4,1,SD_MAZE_STEEL,INK);
         box(p,x-w+2,y-h+2,2*w-3,2*h-3,3,SD_MAZE_STRIPE);
@@ -191,10 +191,103 @@ void mz_thumbnail(panel_t *p,int x,int y)
     orb(p,x-47,y+18,false);
 }
 
+static const char *const map_names[MZ_MAPS]={
+    "01 交叉封锁","02 钟摆走廊","03 蛇形通道","04 旋转风车","05 剪刀陷阱","06 移动安全区"
+};
+static const char *const tips[MZ_MAPS][2]={
+    {"对准两道缺口，穿到铜环停稳","向右上斜穿，在闪电标记处停稳"},
+    {"先绕过上方钟摆，等两摆分开","从下往上穿过摆臂，靠右停稳"},
+    {"先上后下，两人交替控制球","穿过上、下缺口，再靠右上停稳"},
+    {"顺着风车转动，向中央铜环靠拢","从两束光之间出发，向右上移动"},
+    {"等左侧双线张开，从上方穿过","等右侧双线张开，从下方穿过"},
+    {"随方框向右上移动，在铜环停稳","随方框向右下移动，在闪电处停稳"}
+};
+
+const char *mz_title(unsigned map)
+{
+    return map_names[map];
+}
+
+static void miniature(panel_t *p,mz_point_t a,mz_point_t b)
+{
+    int x=165+px(a.x)*5/14,y=115+px(a.y)*5/14;
+    int u=165+px(b.x)*5/14,v=115+px(b.y)*5/14;
+    line(p,x,y,u,v,3,0x7a1a33);
+    line(p,x,y,u,v,1,SD_DANGER);
+    disk(p,x,y,2,SD_MAZE_RED);
+    disk(p,u,v,2,IVORY);
+}
+
+void mz_selection(panel_t *p,unsigned map)
+{
+    static const uint16_t sample[]={1800,420,430,640,740,1800};
+    const mz_course_t *c=mz_course(map);
+    mz_state_t frame={.map=(uint8_t)map,.clock=sample[map],.relay=map==MZ_CROSS};
+    rim(p,160,110,160,107,10,2,p->line,DECK);
+    for(int i=1;i<6;i++) block(p,165+i*25,115,1,97,GRID);
+    for(int i=1;i<4;i++) block(p,165,115+i*24,150,1,GRID);
+    for(unsigned i=0;i<c->beams;i++) {
+        mz_beam_t b=mz_obstacle(&frame,i);
+        if(b.b.x==b.c.x && b.b.y==b.c.y) miniature(p,b.a,b.d);
+        else { miniature(p,b.a,b.b);miniature(p,b.d,b.c); }
+    }
+    for(int k=0;k<3;k++) {
+        mz_pad_t pad=k==0?c->start:k==1?c->relay:c->end;
+        int x=165+pad.x*5/14,y=115+pad.y*5/14;
+        disk(p,x,y,8,k==0?SD_FOCUS:k==1?COPPER:MINT);
+        disk(p,x,y,6,INK);
+        if(k==2) bolt(p,x,y,5,MINT);
+        else disk(p,x,y,3,k?COPPER:WHITE);
+    }
+    center(p,240,235,22,IVORY,mz_title(map));
+    if(!p->agent) {
+        center(p,240,280,18,p->soft,"由现场端选图  ·  你控制左右");
+        return;
+    }
+    for(unsigned i=0;i<MZ_MAPS;i++) {
+        int x=80+(int)i*64;
+        bool on=i==map;
+        char number[]={'0',(char)('1'+i),0};
+        rim(p,x-28,258,56,43,9,2,on?p->accent:p->line,on?p->accent:p->dark);
+        center(p,x,280,18,on?INK:IVORY,number);
+    }
+}
+
+/* The illuminated rails move. Leave a quiet reference for their trajectories. */
+static void guides(panel_t *p,const mz_state_t *m)
+{
+    if(m->map==MZ_ROTOR) {
+        for(int i=0;i<72;i++) {
+            float a=6.2831853f*i/72.f;
+            for(int r=42;r<=130;r+=88) {
+                int x=X+210+(int)lroundf(r*cosf(a)),y=Y+136+(int)lroundf(r*sinf(a));
+                disk(p,x,y,i%6?1:2,SD_MAZE_RAIL);
+            }
+        }
+    }
+    if(m->map==MZ_ESCORT) {
+        const mz_course_t *c=mz_course(m->map);
+        mz_pad_t a=m->relay?c->relay:c->start,b=m->relay?c->end:c->relay;
+        for(int i=1;i<14;i++) disk(p,X+a.x+(b.x-a.x)*i/14,Y+a.y+(b.y-a.y)*i/14,2,SD_MAZE_STEEL);
+    }
+}
+
+static void escort_marks(panel_t *p,const mz_state_t *m)
+{
+    mz_point_t mid=mz_escort_center(m);
+    for(int i=-1;i<=1;i+=2) for(int j=-1;j<=1;j+=2) {
+        int x=X+px(mid.x)+35*i,y=Y+px(mid.y)+33*j;
+        line(p,x,y,x-12*i,y,2,MINT);
+        line(p,x,y,x,y-12*j,2,MINT);
+    }
+}
+
 void mz_base(panel_t *p,const mz_state_t *m)
 {
     chamber(p);
-    int rx=X+MZ_RELAY_X,ry=Y+MZ_RELAY_Y,gx=X+MZ_END_X,gy=Y+MZ_END_Y;
+    guides(p,m);
+    const mz_course_t *c=mz_course(m->map);
+    int rx=X+c->relay.x,ry=Y+c->relay.y,gx=X+c->end.x,gy=Y+c->end.y;
     socket_ring(p,rx,ry,m->relay?MINT:COPPER,!m->relay);
     if(m->relay) tick(p,rx,ry,9,MINT);
     else {
@@ -208,17 +301,19 @@ void mz_base(panel_t *p,const mz_state_t *m)
 
 static void board(panel_t *p,const mz_state_t *m)
 {
-    socket_marks(p,X+MZ_RELAY_X,Y+MZ_RELAY_Y,m->relay?MINT:COPPER,m->relay?0:m->clock);
-    socket_marks(p,X+MZ_END_X,Y+MZ_END_Y,m->relay?MINT:SD_MAZE_STEEL,m->relay?m->clock:0);
+    const mz_course_t *c=mz_course(m->map);
+    socket_marks(p,X+c->relay.x,Y+c->relay.y,m->relay?MINT:COPPER,m->relay?0:m->clock);
+    socket_marks(p,X+c->end.x,Y+c->end.y,m->relay?MINT:SD_MAZE_STEEL,m->relay?m->clock:0);
+    if(m->map==MZ_ESCORT) escort_marks(p,m);
     /* Most of the lit pixels are bare floor. Reuse the same RGB565 result
        there and still blend crossings, markings and rings pixel by pixel. */
     uint16_t floor_light[LIGHT_STEPS];
     for(int i=0;i<LIGHT_STEPS;i++) floor_light[i]=illuminate(FLOOR565,i);
     /* Draw all light before drawing the optics, so intersections brighten
        without washing out the emitter mounts or the player. */
-    for(int pass=0;pass<2;pass++) for(unsigned i=0;i<MZ_BEAMS;i++) {
-        mz_beam_t b=mz_beam(i,m->clock,m->relay);
-        bool gap=b.c.y>b.b.y;
+    for(int pass=0;pass<2;pass++) for(unsigned i=0;i<c->beams;i++) {
+        mz_beam_t b=mz_obstacle(m,i);
+        bool gap=b.c.y!=b.b.y || b.c.x!=b.b.x;
         if(!pass) {
             unsigned t=(m->clock*2+163*i)%1000;
             if(gap) {
@@ -226,8 +321,8 @@ static void board(panel_t *p,const mz_state_t *m)
                 sweep(p,b.d,b.c,t,floor_light);
             } else sweep(p,b.a,b.d,t,floor_light);
         } else {
-            optics(p,b.a,true);
-            optics(p,b.d,true);
+            optics(p,b.a,m->map!=MZ_ROTOR);
+            optics(p,b.d,m->map!=MZ_PENDULUM && m->map!=MZ_ROTOR);
             if(gap) {
                 optics(p,b.b,false);
                 optics(p,b.c,false);
@@ -274,12 +369,12 @@ void mz_console(panel_t *p,const sd_view_t *v)
     } else {
         const char *top=m->phase==MZ_CENTER?"双方放平，保持中位":
                         m->hit?reason(m):m->phase==MZ_DONE?"同步成功":
-                        m->hold?"停稳，保持中位":m->relay?"向右上斜穿，在闪电标记处停稳":"对准两道缺口，穿到铜环停稳";
+                        m->hold?"停稳，保持中位":tips[m->map][m->relay];
         center(p,240,405,18,m->hit?SD_DANGER:m->phase==MZ_DONE?MINT:IVORY,top);
         if(m->hold && !m->hit) {
             box(p,117,431,246,8,4,p->line);
             box(p,117,431,hi(7,246*m->hold/MZ_HOLD),8,4,p->accent);
-        } else if(m->relay && m->phase==MZ_MOVING) {
+        } else if(m->map==MZ_CROSS && m->relay && m->phase==MZ_MOVING) {
             char countdown[64];
             bool open;
             unsigned tenths=(mz_window(m->clock,&open)+99)/100;
@@ -295,14 +390,14 @@ void mz_console(panel_t *p,const sd_view_t *v)
     }
 }
 
-void mz_manual(panel_t *p,bool retry)
+void mz_manual(panel_t *p,bool retry,unsigned map)
 {
-    center(p,240,142,22,IVORY,"其他模块完成后，两端同看迷宫");
+    center(p,240,142,22,IVORY,mz_title(map));
     rim(p,29,173,422,108,14,2,p->line,p->panel);
     label(p,48,204,18,AMBER,"现场端  /  前后倾，控制上下");
     label(p,48,248,18,MINT,"专家端  /  左右倾，控制左右");
     center(p,240,315,18,LEMON,"一起放平起步，先在铜环停稳");
-    center(p,240,355,18,IVORY,"穿过光束缺口，躲开斜扫的红外线");
+    center(p,240,355,18,IVORY,tips[map][0]);
     center(p,240,393,18,IVORY,"球停稳后，650 毫秒内一起按同步");
     center(p,240,438,18,SD_DANGER,retry?"碰线计一次失误，放平后重试":"碰到红外线或外框即失败");
 }
@@ -310,6 +405,6 @@ void mz_manual(panel_t *p,bool retry)
 void mz_review(panel_t *p,const mz_state_t *m)
 {
     center(p,240,266,18,SD_DANGER,m->hit?reason(m):"红外迷宫超时");
-    center(p,240,307,18,IVORY,m->relay?"等缺口打开，向右上斜穿，避开下方扫线":"等两道缺口对齐，穿过后在铜环停稳");
+    center(p,240,307,18,IVORY,tips[m->map][m->relay]);
     center(p,240,347,18,MINT,"现场控制上下，专家控制左右");
 }

@@ -7,13 +7,14 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
-PATTERN = re.compile(r"\b(SDGAME|SDFW|SDRUNE|SDIMU|SDTILT|SDBUTTON|SDPULSE|SDBAND|SDINPUT|SDMOTOR|SDAUDIO|SDPERF|SDTOUCH|SDSPLIT|SDM3|SDHW|SDTX|MAGLAB|SDSYNC|SDACK|SDVIEW|SDAX|SDMZ)\b.*")
+PATTERN = re.compile(r"\b(SDGAME|SDFW|SDRUNE|SDIMU|SDTILT|SDBUTTON|SDPULSE|SDBAND|SDINPUT|SDMOTOR|SDAUDIO|SDPERF|SDTOUCH|SDSPLIT|SDM3|SDHW|SDTX|MAGLAB|SDSYNC|SDACK|SDVIEW|SDAX|SDMZ|SDCOURSE)\b.*")
 FIELD = re.compile(r"(\w+)=([^\s]+)")
 FAULT = re.compile(r"Guru Meditation|Stack overflow|assert failed|abort\(\)|rebooting|LCD stopped|SDTX |"
                    r"SDAUDIO .*err=|watchdog triggered|SDIMU (?:read=failed|start=(?!ESP_OK))|SDPULSE motor=", re.I)
 PHASES = ("phase", "round", "seed", "ready", "done", "focus", "err", "note", "result", "dock", "can")
 OPERATIONS = ("ready", "swap", "mission", "open", "back", "swipe", "retry", "home", "move", "gate", "rune",
-              "button", "listen", "tune", "lock", "axis", "trigger", "next")
+              "button", "listen", "tune", "lock", "axis", "trigger", "next", "chart", "menu", "preference",
+              "customize", "letter", "latch", "exit_drill", "drill_map")
 OPTIONAL_PHASES = ("mission", "rune", "vents", "band", "cause")  # Empty on older captures.
 
 
@@ -147,7 +148,7 @@ def main():
     parser.add_argument("--last", type=int, default=14)
     parser.add_argument("--after", type=int, default=0, help="Only print host events after this wall-clock ns")
     parser.add_argument("--from-post", action="store_true",
-                        help="Exclude earlier firmware using each device's <suffix>-post.jsonl snapshot")
+                        help="Start at the boot identified by each device's <suffix>-post.jsonl snapshot")
     args = parser.parse_args()
     paths = sorted(args.directory.glob("*-stream.jsonl"))
     if len(paths) != 2:

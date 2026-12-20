@@ -8,7 +8,7 @@
 enum { SD_HZ = 30, SD_ATTACH_RIGHT=20, SD_ATTACH_LEFT, SD_DETACH, SD_OFFLINE, SD_SAME,
        SD_ATTACH_TOP, SD_ATTACH_BOTTOM, SD_SAME_LEFT, SD_SAME_TOP, SD_SAME_BOTTOM };
 enum { SIM_UNITS=3, SIM_REPLACE_LEFT=62, SIM_REPLACE_RIGHT=63, SIM_FW_SAMPLE=64, SIM_OPTIONS, SIM_FREE, SIM_WIRELESS };
-enum { SIM_CAMPAIGN_LOBBY=68 };
+enum { SIM_CAMPAIGN_LOBBY=68, SIM_MAZE_MAP=73 };
 typedef struct {
     sd_peer_t peer[2];
     sd_progress_t player[SIM_UNITS]; /* A, B and C stay independent across pairings. */

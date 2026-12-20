@@ -318,12 +318,12 @@ static void lobby(panel_t *p,const sd_view_t *v)
         sd_format_code(code,s->seed,4);
         snprintf(summary,sizeof summary,"挑战码   %s",code);
     }
-    center(p,240,92,18,p->accent,s->maze.practice?"双人倾斜练习":summary);
+    center(p,240,92,18,p->accent,s->maze.practice?"红外迷宫练习":summary);
+    if(s->maze.practice) mz_selection(p,s->maze.map);
     if(p->agent) {
         if(level) lineup(p,s->mission);
-        else if(s->maze.practice) mz_thumbnail(p,240,172);
         else if(s->mission==SD_FREE) grid_emblem(p,sd_deck(s));
-        else {
+        else if(!s->maze.practice) {
             rim(p,153,124,174,97,15,4,INK,0x38414c);
             rim(p,162,132,156,80,9,2,0x5e6a76,0x151d27);
             for(int i=0;i<3;i++) wire(p,181,148+24*i,118,i==1?-4:5,9,i==0?SD_OBJ_RED:i==1?CYAN:LEMON);
@@ -334,7 +334,7 @@ static void lobby(panel_t *p,const sd_view_t *v)
         }
     } else if(level) {
         lineup(p,s->mission);
-    } else {
+    } else if(!s->maze.practice) {
         for(int i=-1;i<=1;i+=2) {
             for(int j=0;j<3;j++) block(p,240+i*123-14,154+16*j,28,2,p->line);
             spark(p,240+i*96,155+i*21,7,p->accent);
@@ -342,16 +342,15 @@ static void lobby(panel_t *p,const sd_view_t *v)
         book(p,240,171);
     }
     const char *title=level?(random?card->mission:"双人训练"):p->agent?card->mission:card->desk;
-    center(p,240,249,28,IVORY,s->maze.practice?"红外迷宫":title);
+    if(!s->maze.practice) center(p,240,249,28,IVORY,title);
     snprintf(summary,sizeof summary,"%u 秒    /    %u 个模块    /    %u 次失误",
              (unsigned)(sd_limit_ms(s)/1000),sd_slots(sd_deck(s)),(unsigned)sd_max_strikes(s));
     if(!p->agent && s->mission==SD_FREE) briefing(summary,sizeof summary,s);
     if(!p->agent && level) snprintf(summary,sizeof summary,"%s",
         s->manual?(random?"双方就绪后随机抽取模块":"双方就绪后显示模块"):
         random?"双方就绪，拉开后随机抽取模块":"双方就绪，拉开后显示模块");
-    center(p,240,287,18,p->soft,s->maze.practice?
-           (s->manual?"无线练习  ·  点左上角返回大厅":p->agent?"前后倾控制上下  ·  吸合回大厅":"左右倾控制左右  ·  吸合回大厅"):
-           (p->agent || level || s->mission==SD_FREE)?summary:card->brief);
+    if(!s->maze.practice)
+        center(p,240,287,18,p->soft,(p->agent || level || s->mission==SD_FREE)?summary:card->brief);
     lobby_scores(p,v,other);
     button(p,v,40,381,164,64,"交换角色",false);
     button(p,v,216,381,224,64,ready?"取消准备":"准备就绪",!ready);
@@ -636,7 +635,7 @@ static void manual(panel_t *p,const sd_view_t *v)
     }
     sd_module_t kind=sd_module(sd_deck(s),selected_tab+1);
     if(kind==MOD_GRAVITY || kind==MOD_PULSE) { tp_manual(p,v); return; }
-    if(kind==MOD_MAZE) { mz_manual(p,sd_max_strikes(s)>1); return; }
+    if(kind==MOD_MAZE) { mz_manual(p,sd_max_strikes(s)>1,sd_maze_map(s->mission,s->seed)); return; }
     if(kind==MOD_SYNC) { sl_console(p,v); return; }
     if(kind==MOD_FIREWALL) { fw_blueprint(p,v); return; }
     if(kind==MOD_RUNES) { rune_manual(p,v->touch); return; }
@@ -849,17 +848,18 @@ static void maze_scene(panel_t *p,const sd_view_t *v)
     const sd_state_t *s=v->s;
     size_t bytes=SD_WIDTH*SD_HEIGHT*sizeof(uint16_t);
     if (!c || !c->pixels || p->pitch!=SD_WIDTH) c=NULL;
-    if (c && c->valid && c->agent==p->agent && c->relay==s->maze.relay &&
+    if (c && c->valid && c->map==s->maze.map && c->agent==p->agent && c->relay==s->maze.relay &&
         c->lost==v->lost && c->docked==s->docked) {
         memcpy(p->fb,c->pixels,bytes);
     } else {
         backdrop(p,230);
-        header(p,v,"红外迷宫");
+        header(p,v,mz_title(s->maze.map));
         mz_base(p,&s->maze);
         if (c) {
             memcpy(c->pixels,p->fb,bytes);
             c->agent=p->agent;
             c->relay=s->maze.relay;
+            c->map=s->maze.map;
             c->lost=v->lost;
             c->docked=s->docked;
             c->valid=true;
@@ -1145,6 +1145,11 @@ int sd_gesture(sd_touch_t *t,const sd_state_t *s,bool agent,int x,int y,bool dow
     switch(s->phase) {
         case SD_LOBBY:
             if(s->menu || y<123) return ops_tap(t,s,agent,x,y,value);
+            if(agent && s->maze.practice && inside(x,y,48,254,384,52)) {
+                *value=(uint8_t)((x-48)/64);
+                if(*value!=s->maze.map && *value<MZ_MAPS) return SD_DRILL_MAP;
+                return -1;
+            }
             if(inside(x,y,40,381,164,64)) return SD_SWAP;
             if(inside(x,y,216,381,224,64)) {
                 *value=!(s->ready&(1u<<(agent?s->agent:1-s->agent)));

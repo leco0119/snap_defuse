@@ -1,4 +1,4 @@
-"""Pair two snap_defuse 1.9 SDAX/SDMZ console streams and check laser geometry.
+"""Pair two snap_defuse SDAX/SDMZ console streams and check each course's lasers.
 
 Use device-local milliseconds for latency. A and E have independent clocks.
 No device access. A test_maze binary built from the same sources is optional.
@@ -51,10 +51,10 @@ def segment_distance(x, y, u, v, w, z):
 
 
 def contacts(exe, frames):
-    coords = list(dict.fromkeys((f["x"], f["y"], f["c"], f["relay"]) for f in frames))
+    coords = list(dict.fromkeys((f["x"], f["y"], f["c"], f["relay"], f["map"]) for f in frames))
     if not coords or not exe:
         return {}
-    batch = "".join("%d %d %d %d\n" % point for point in coords)
+    batch = "".join("%d %d %d %d %d\n" % point for point in coords)
     reply = subprocess.run([str(exe.resolve()), "--contacts"], input=batch, text=True,
                            capture_output=True, check=True, timeout=30)
     result = {}
@@ -66,7 +66,8 @@ def contacts(exe, frames):
                 / unit-radius-thickness for i in range(0, len(ends), 8)]
         nearest = min([border, *gaps])
         beam = next((i for i, gap in enumerate(gaps) if gap <= 1e-7), None)
-        geometric = 1 if border <= 0 else 0 if beam is None else 3 if beam==len(gaps)-1 else 2
+        sweep = point[4] == 1 and beam == 4
+        geometric = 1 if border <= 0 else 0 if beam is None else 3 if sweep else 2
         result[point] = (code, geometric, 0 if beam is None else beam+1, round(nearest, 3))
     return result
 
@@ -84,16 +85,22 @@ def read_pair(folder):
 
 def analyze(events, exe):
     frames, axes, rounds = {}, {}, defaultdict(list)
-    alerts, truncated = [], 0
+    alerts, transitions, truncated = [], [], 0
     for timestamp, dev, _, kind, msg, fields in events:
         if FAULT.search(msg):
             alerts.append([wall(timestamp), dev, msg])
+        if kind == "SDCOURSE":
+            transitions.append(dict(device=dev, host=wall(timestamp), **fields))
         if kind not in ("SDMZ", "SDAX"):
             continue
         required = ("rev epoch at stamp in fa ex c x y v h p relay hit drill first dt"
                     if kind=="SDMZ" else "epoch seq at sent roll pitch angle")
         try:
             f = {k: int(fields[k]) for k in required.split()}
+            if kind == "SDMZ":
+                f["map"] = int(fields.get("map", 1))
+                if not 1 <= f["map"] <= 6:
+                    raise ValueError("invalid course")
             n, role = int(fields["round"]), fields["role"]
         except (KeyError, ValueError):
             truncated += 1
@@ -104,7 +111,7 @@ def analyze(events, exe):
         elif (n,role,f["rev"]) not in frames:
             frames[n,role,f["rev"]] = f
             rounds[n].append(f)
-    report = dict(rounds={}, faults=alerts[-8:], incomplete=truncated)
+    report = dict(rounds={}, transitions=transitions, faults=alerts[-8:], incomplete=truncated)
     model = contacts(exe, list(frames.values()))
     for n, items in rounds.items():
         field = sorted((f for f in items if f["role"]=="A"), key=lambda f:f["rev"])
@@ -112,7 +119,7 @@ def analyze(events, exe):
         bad, hits, pairs, rtt, lower, upper, tx, ax = [], [], [], [], [], [], [], {}
         last, steps, echo, stop = {}, [], set(), []
         for f in items:
-            pos = f["x"], f["y"], f["c"], f["relay"]
+            pos = f["x"], f["y"], f["c"], f["relay"], f["map"]
             if model:
                 code, geom, beam, gap = model[pos]
                 f.update(expected=code, beam=beam, clearance=gap)
@@ -136,7 +143,7 @@ def analyze(events, exe):
             e = expert.get(a["rev"])
             if e:
                 pairs.append((a,e))
-                if any(a[k]!=e[k] for k in "c x y h v p relay hit fa ex first dt epoch".split()):
+                if any(a[k]!=e[k] for k in "map c x y h v p relay hit fa ex first dt epoch".split()):
                     tx.append(a["rev"])
                 lower.append(a["stamp"]-e["stamp"])
             sample = axes.get((n,"E",a["ex"]))
@@ -169,7 +176,8 @@ def analyze(events, exe):
                             degrees=[min(a["angle"] for a in samples),max(a["angle"] for a in samples)],
                             interval_ms=distribution([b-a for a,b in zip(stamps,stamps[1:])]),
                             sample_to_local_display_ms=distribution(delays))
-        report["rounds"][n] = dict(field=len(field), expert=len(expert), paired=len(pairs),
+        report["rounds"][n] = dict(maps=sorted({f["map"] for f in items}),
+            field=len(field), expert=len(expert), paired=len(pairs),
             differences=tx, geometry_frames=len(items) if model else 0, geometry_errors=bad,
             presentation={"A": presentation(field), "E": presentation(expert.values())},
             axes=ax, expert_echo_ms=distribution(rtt), field_present_ms=distribution(steps),
@@ -201,7 +209,7 @@ def main():
     if report["faults"] or report["incomplete"]:
         print("Diagnostics", report["faults"], "incomplete", report["incomplete"])
     if args.tail>0:
-        status = [e for e in events if e[3] in ("SDGAME","SDINPUT","SDMZ","FAULT")]
+        status = [e for e in events if e[3] in ("SDGAME","SDINPUT","SDMZ","SDCOURSE","FAULT")]
         for stamp, dev, _, _, msg, _ in status[-args.tail:]:
             print(wall(stamp)[11:23],dev,msg)
 

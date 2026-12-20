@@ -362,6 +362,17 @@ static void redeal(pair_t *p)
 
 void pair_control(pair_t *p, int code)
 {
+    if (code>=SIM_MAZE_MAP && code<SIM_MAZE_MAP+MZ_MAPS) {
+        unsigned agent=owner(p)->maze.practice?owner(p)->agent:0;
+        demo(p,1,40);
+        choose_mission(p,0,SD_MISSIONS);
+        if (code>SIM_MAZE_MAP) intent(p,0,SD_DRILL_MAP,(uint8_t)(code-SIM_MAZE_MAP));
+        if (agent) intent(p,0,SD_SWAP,0);
+        intent(p,0,SD_READY,1);
+        intent(p,1,SD_READY,1);
+        separate(p);
+        return;
+    }
     if (code>=SIM_CAMPAIGN_LOBBY && code<=SIM_CAMPAIGN_LOBBY+SD_FINAL-SD_HYBRID) {
         demo(p,1,owner(p)->seed);
         choose_mission(p,0,SD_HYBRID+code-SIM_CAMPAIGN_LOBBY);

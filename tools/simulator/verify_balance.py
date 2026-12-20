@@ -2,7 +2,6 @@
 
 import argparse
 import json
-import math
 import os
 import shutil
 import tempfile
@@ -10,6 +9,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from campaign import Campaign, host, project
+from maze_routes import frames, leg, pose
 
 BASE_SECONDS = 150
 
@@ -49,8 +49,7 @@ MAPS = {
 }
 
 
-# Sensitivity runs use segment durations from earlier device sessions. See
-# docs/balance.md for sample selection and the two different maze estimates.
+# Pace profiles vary the time spent on each module, including the maze.
 # Milliseconds include entering the card. A pause consumes normal timer ticks.
 class Pace(NamedTuple):
     wire: int
@@ -71,22 +70,10 @@ PROFILES = {
 }
 
 
-def frames(ms):
-    return round(ms * 30 / 1000)
-
-
 def wait_until(sim, target):
     """Spend real simulated time up to an absolute round time, never skip a tick."""
     t = sim.game.metadata()["elapsed"]
     sim.step(max(0, frames(target - t)))
-
-
-def pose(sim, roll, pitch, length):
-    a, b = math.radians(roll), math.radians(pitch)
-    xyz = math.tan(a), math.tan(b) / math.cos(a), 1
-    sim.events.append(dict(type="imu", x=xyz[0], y=xyz[1], z=xyz[2], frame=sim.game.frames))
-    sim.game.imu(*xyz)
-    sim.step(length)
 
 
 def button(sim, mode, target):
@@ -219,18 +206,9 @@ def firewall(sim, target):
 def maze(sim, target):
     sim.step(12)
     sim.check(maze=1, hit=0, relay=0)
-    pose(sim, 0, 16, 26)
-    clock = sim.check(axes=[0, 16])["clock"]
-    delay = (1150 - clock) % 8000
-    if delay > 7966:
-        delay = 0
-    pose(sim, 0, 0, frames(delay))
-    pose(sim, 16, 0, 55)
-    pose(sim, 0, 0, 14)
+    leg(sim)
     sim.check(maze=1, relay=1, errors=0)
-    pose(sim, 16, 16, 41)
-    pose(sim, 16, 0, 28)
-    pose(sim, 0, 0, 14)
+    leg(sim, True)
     sim.check(maze=3, hit=0, first=0)
     trigger(sim, True, target)
     sim.check(maze=4, hit=0, relay=1)

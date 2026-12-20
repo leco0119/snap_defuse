@@ -29,7 +29,7 @@ typedef enum { SD_IDLE, SD_EARLY, SD_WRONG_EDGE, SD_WRONG_WIRE, SD_SOLVED, SD_PU
 typedef enum { SD_READY, SD_SWAP, SD_MISSION, SD_OPEN, SD_BACK, SD_SWIPE, SD_RETRY, SD_HOME,
                SD_MOVE, SD_GATE, SD_RUNE, SD_BUTTON, SD_LISTEN, SD_TUNE, SD_LOCK,
                SD_AXIS, SD_TRIGGER, SD_NEXT, SD_CHART, SD_MENU, SD_PREFERENCE, SD_CUSTOMIZE, SD_LETTER,
-               SD_LATCH, SD_EXIT_DRILL, SD_OP_END } sd_op_t;
+               SD_LATCH, SD_EXIT_DRILL, SD_DRILL_MAP, SD_OP_END } sd_op_t;
 
 enum { SD_FLASH_MS = 900, SD_MISTAKE_MS = 1100, SD_SEPARATE_MS = 600, SD_BUFFER_MS = 15000, SD_STATE_MS = 200, SD_STALE_MS = 800 };
 enum { SD_CORES = 3, SD_VENTS = 2 };
@@ -103,6 +103,7 @@ uint32_t sd_redeal_seed(unsigned mission,uint32_t previous,uint32_t nonce);
 /* Resolve a per-seed deck before looking up modules. Campaign IDs stay stable on disk. */
 unsigned sd_deck(const sd_state_t *s);
 unsigned sd_layout(unsigned mission,uint32_t seed);
+unsigned sd_maze_map(unsigned mission,uint32_t seed);
 /* A preference command only writes the tapped control. Another player
    can change a different control before this command reaches the owner. */
 static inline uint8_t sd_preference(unsigned mask,unsigned bits)
