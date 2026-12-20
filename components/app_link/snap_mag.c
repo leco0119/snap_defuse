@@ -3,8 +3,8 @@
 
 #include <string.h>
 
-/* Board A, 2026-12-11: the 57 missed windows had dLz >= 180, dRx >= 143,
- * |dRy| <= 62. Use per-board deltas, leaving room for placement differences.
+/* Left contact combines a rise in left Z and right X with limited Y drift.
+ * Use per-board deltas to allow for placement differences.
  * S31 V1's standalone vertical bands start at dRy < -300 or dRy > 240. */
 #define LEFT_MIN_Z_RISE 120
 #define LEFT_MIN_RIGHT_X_RISE 80

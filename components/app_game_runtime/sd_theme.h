@@ -3,7 +3,7 @@
 
    Views pick a colour by what it means (danger, timer, a wire's insulation),
    never by its hue, so one meaning can change without touching another.
-   Version 1.8.0 is the approved dual-screen visual baseline.
+   Both roles use this palette for their screens and manuals.
 
    Colours are 0xRRGGBB and are reduced to RGB565 only when drawn. */
 #pragma once

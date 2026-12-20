@@ -23,6 +23,7 @@ typedef struct {
 typedef struct {
     uint16_t *pixels;  /* SD_WIDTH * SD_HEIGHT RGB565 pixels */
     bool valid, agent, relay, lost, docked;
+    uint8_t map;
 } sd_maze_cache_t;
 
 typedef struct {

@@ -79,16 +79,19 @@ void mz_recenter(mz_state_t *m)
 
 static void checkpoint(mz_state_t *m)
 {
-    m->x=(m->relay?MZ_RELAY_X:MZ_START_X)*MZ_UNIT;
-    m->y=(m->relay?MZ_RELAY_Y:MZ_START_Y)*MZ_UNIT;
+    const mz_course_t *course=mz_course(m->map);
+    mz_pad_t pad=m->relay?course->relay:course->start;
+    m->x=pad.x*MZ_UNIT;
+    m->y=pad.y*MZ_UNIT;
     m->phase=MZ_CENTER;
     m->hit=MZ_NONE;
     m->hold=0;
 }
 
-void mz_start(mz_state_t *m,uint32_t seed,bool practice)
+void mz_start(mz_state_t *m,uint32_t seed,bool practice,unsigned map)
 {
-    *m=(mz_state_t){.practice=practice,.clock=(uint16_t)((seed%5)*100)};
+    *m=(mz_state_t){.practice=practice,.clock=(uint16_t)((seed%5)*100),
+                    .map=(uint8_t)(map<MZ_MAPS?map:MZ_CROSS)};
     checkpoint(m);
 }
 
@@ -124,18 +127,21 @@ mz_hit_t mz_contact(const mz_state_t *m)
     int x=m->x,y=m->y;
     if (x<=MZ_R*MZ_UNIT || x>=(MZ_W-MZ_R)*MZ_UNIT ||
         y<=MZ_R*MZ_UNIT || y>=(MZ_H-MZ_R)*MZ_UNIT) return MZ_FRAME;
-    for (unsigned i=0;i<MZ_BEAMS;i++) {
-        mz_beam_t b=mz_beam(i,m->clock,m->relay);
+    unsigned count=mz_course(m->map)->beams;
+    for (unsigned i=0;i<count;i++) {
+        mz_beam_t b=mz_obstacle(m,i);
         if (touches(b.a,b.b,x,y) || touches(b.c,b.d,x,y))
-            return i==MZ_SWEEPER?MZ_SWEEP:MZ_INFRARED;
+            return m->map==MZ_CROSS && i==MZ_SWEEPER?MZ_SWEEP:MZ_INFRARED;
     }
     return MZ_NONE;
 }
 
 static bool inside_ring(const mz_state_t *m)
 {
-    int dx=m->x-(m->relay?MZ_END_X:MZ_RELAY_X)*MZ_UNIT;
-    int dy=m->y-(m->relay?MZ_END_Y:MZ_RELAY_Y)*MZ_UNIT;
+    const mz_course_t *course=mz_course(m->map);
+    mz_pad_t goal=m->relay?course->end:course->relay;
+    int dx=m->x-goal.x*MZ_UNIT;
+    int dy=m->y-goal.y*MZ_UNIT;
     int reach=(MZ_RING-MZ_R)*MZ_UNIT;
     return abs(dx)<=reach && abs(dy)<=reach && dx*dx+dy*dy<=reach*reach;
 }
@@ -158,7 +164,7 @@ mz_hit_t mz_tick(mz_state_t *m,uint32_t ms)
         }
         if (m->phase!=MZ_MOVING) break;
         /* Sample relative motion every millisecond even on a long frame. */
-        m->clock=(uint16_t)((m->clock+1)%MZ_PERIOD);
+        if (++m->clock>=mz_period(m->map)) m->clock=0;
         m->x=(uint16_t)(m->x+vx);
         m->y=(uint16_t)(m->y+vy);
         m->hit=(uint8_t)mz_contact(m);
@@ -171,6 +177,7 @@ mz_hit_t mz_tick(mz_state_t *m,uint32_t ms)
         else if (++m->hold>=MZ_HOLD) {
             m->hold=0;
             if (m->relay) m->phase=MZ_DOCKED;
+            else if (m->map==MZ_ESCORT) m->clock=0;
             m->relay=true;
         }
     }

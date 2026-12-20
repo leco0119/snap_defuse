@@ -105,7 +105,7 @@ else()
 endif()
 add_test(NAME test_sync_lock COMMAND test_sync_lock)
 
-add_executable(test_maze test_maze.c ../../components/app_game/maze.c)
+add_executable(test_maze test_maze.c ../../components/app_game/maze.c ../../components/app_game/maze_maps.c)
 if(MSVC)
     target_compile_options(test_maze PRIVATE /W4 /WX /utf-8)
 else()
@@ -139,14 +139,14 @@ add_test(NAME test_records COMMAND test_records)
 target_sources(test_operations PRIVATE "${SNAP_LINK_DIR}/snap_wireless.c")
 foreach(target test_records test_radio test_operations test_progress test_snap_game test_firewall test_runes test_tactile test_sync_lock test_combo)
     target_sources(${target} PRIVATE ../../components/app_game/runes.c ../../components/app_game/tactile.c
-        ../../components/app_game/sync_lock.c ../../components/app_game/maze.c)
+        ../../components/app_game/sync_lock.c ../../components/app_game/maze.c ../../components/app_game/maze_maps.c)
 endforeach()
 
 # The host renderer uses the same generated glyphs as the device.
 if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/../../build-host/type.inc")
     add_executable(test_render test_render.c "${SNAP_LINK_DIR}/snap_wireless.c" ../../tools/simulator/pair.c ../../components/app_game/records.c
         ../../components/app_game_sync/progress.c
-        ../../components/app_game/sync_lock.c ../../components/app_game/maze.c
+        ../../components/app_game/sync_lock.c ../../components/app_game/maze.c ../../components/app_game/maze_maps.c
         ../../components/app_game_runtime/sync_view.c
         ../../components/app_game_runtime/maze_view.c
         ../../components/app_game/tactile.c

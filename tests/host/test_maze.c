@@ -19,7 +19,7 @@ static void move(mz_state_t *m,int x,int y,unsigned ms)
 static void path(unsigned seed,int tilt)
 {
     mz_state_t m;
-    mz_start(&m,seed,false);
+    mz_start(&m,seed,false,MZ_CROSS);
     unsigned start=m.clock;
     move(&m,4,-4,800);
     CHECK(m.phase==MZ_CENTER && m.clock==start);
@@ -104,17 +104,20 @@ static int inspect_frames(void)
 {
     char line[96];
     while (fgets(line,sizeof line,stdin)) {
-        unsigned x,y,clock,relay;
+        /* Old SDMZ streams did not include a course. They all used 01. */
+        unsigned x,y,clock,relay,course=1;
 #ifdef _MSC_VER
-        int count=sscanf_s(line,"%u %u %u %u",&x,&y,&clock,&relay);
+        int count=sscanf_s(line,"%u %u %u %u %u",&x,&y,&clock,&relay,&course);
 #else
-        int count=sscanf(line,"%u %u %u %u",&x,&y,&clock,&relay);
+        int count=sscanf(line,"%u %u %u %u %u",&x,&y,&clock,&relay,&course);
 #endif
-        if (count!=4 || clock>=MZ_PERIOD || relay>1 || x>MZ_W*MZ_UNIT || y>MZ_H*MZ_UNIT) return 2;
-        mz_state_t m={.x=(uint16_t)x,.y=(uint16_t)y,.clock=(uint16_t)clock,.relay=relay!=0};
+        if (count<4 || course<1 || course>MZ_MAPS || clock>=mz_period(course-1) ||
+            relay>1 || x>MZ_W*MZ_UNIT || y>MZ_H*MZ_UNIT) return 2;
+        mz_state_t m={.x=(uint16_t)x,.y=(uint16_t)y,.clock=(uint16_t)clock,.relay=relay!=0,
+                      .map=(uint8_t)(course-1)};
         printf("%d %d %d %d %d %d",mz_contact(&m),MZ_UNIT,MZ_W,MZ_H,MZ_R,MZ_BEAM_R);
-        for (unsigned i=0;i<MZ_BEAMS;i++) {
-            mz_beam_t b=mz_beam(i,clock,m.relay);
+        for (unsigned i=0;i<mz_course(m.map)->beams;i++) {
+            mz_beam_t b=mz_obstacle(&m,i);
             printf(" %d %d %d %d %d %d %d %d",b.a.x,b.a.y,b.b.x,b.b.y,b.c.x,b.c.y,b.d.x,b.d.y);
         }
         putchar('\n');
@@ -122,16 +125,106 @@ static int inspect_frames(void)
     return ferror(stdin)?1:0;
 }
 
+static void escort_timing(void)
+{
+    const mz_course_t *c=mz_course(MZ_ESCORT);
+    CHECK(mz_period(MZ_ESCORT)==9000);
+    for(unsigned map=0;map<MZ_ESCORT;map++) CHECK(mz_period(map)==8000);
+    for(unsigned leg=0;leg<2;leg++) {
+        mz_state_t m={.map=MZ_ESCORT,.relay=leg!=0,.phase=MZ_MOVING};
+        const mz_pad_t a=leg?c->relay:c->start,b=leg?c->end:c->relay;
+        const unsigned times[]={0,750,2250,3750,5250,6750,8250,8999};
+        const int weight[]={0,0,1,2,2,1,0,0};
+        for(unsigned j=0;j<sizeof times/sizeof times[0];j++) {
+            m.clock=(uint16_t)times[j];
+            mz_point_t mid=mz_escort_center(&m);
+            CHECK(mid.x==(a.x*2+(b.x-a.x)*weight[j])*MZ_UNIT/2);
+            CHECK(mid.y==(a.y*2+(b.y-a.y)*weight[j])*MZ_UNIT/2);
+        }
+        m.x=(uint16_t)(a.x*MZ_UNIT);
+        m.y=(uint16_t)(a.y*MZ_UNIT);
+        move(&m,0,0,1);
+        CHECK(m.clock==0);
+        int last[4]={0},peak[4]={0};
+        for(unsigned ms=0;ms<9000;ms++) {
+            m.clock=(uint16_t)ms;
+            for(unsigned i=0;i<4;i++) {
+                mz_beam_t z=mz_obstacle(&m,i);
+                int gap=abs(z.b.x-z.c.x)+abs(z.b.y-z.c.y);
+                /* No single step may close or open more than 0.30 px. */
+                CHECK(abs(last[i]-gap)<=30 && gap<=68*MZ_UNIT);
+                if(gap>peak[i]) peak[i]=gap;
+                last[i]=gap;
+            }
+        }
+        for(int i=0;i<4;i++) CHECK(!last[i] && peak[i]==68*MZ_UNIT);
+    }
+    /* At 2178 ms the fourth rail reaches y=185.94. Its gap must still
+       cover the ball as the rail approaches the edge of the safe zone. */
+    mz_state_t m={.map=MZ_ESCORT,.x=7149,.y=19233};
+    m.clock=2178;
+    mz_beam_t z=mz_obstacle(&m,3);
+    CHECK(z.a.y==18594 && z.c.x-z.b.x>=67*MZ_UNIT);
+    for(unsigned t=2176;t<=2433;t++) {
+        m.clock=(uint16_t)t;
+        CHECK(mz_contact(&m)==MZ_NONE);
+    }
+    z=mz_obstacle(&m,3);
+    CHECK(z.c.x==z.b.x);
+    /* Earlier in the same cycle the left rail still clips this point. */
+    m.clock=1926;
+    CHECK(mz_contact(&m)==MZ_NONE);
+    m.clock=1927;
+    CHECK(mz_contact(&m)==MZ_INFRARED);
+}
+
+static void all_courses(void)
+{
+    for(unsigned map=0;map<MZ_MAPS;map++) {
+        const mz_course_t *c=mz_course(map);
+        CHECK(c->beams>=4 && c->beams<=MZ_BEAMS);
+        for(unsigned half=0;half<2;half++) {
+            mz_state_t m;
+            mz_start(&m,0,true,map);
+            m.relay=half!=0;
+            for(unsigned ms=0;ms<mz_period(map);ms++) {
+                m.clock=(uint16_t)ms;
+                const mz_pad_t pad[]={c->start,c->relay,c->end};
+                for(int j=0;j<3;j++) {
+                    m.x=(uint16_t)(pad[j].x*MZ_UNIT);
+                    m.y=(uint16_t)(pad[j].y*MZ_UNIT);
+                    CHECK(mz_contact(&m)==MZ_NONE);
+                }
+                for(unsigned i=0;i<c->beams;i++) {
+                    mz_beam_t b=mz_obstacle(&m,i);
+                    mz_point_t end[]={b.a,b.b,b.c,b.d};
+                    for(int k=0;k<4;k++) {
+                        CHECK(end[k].x>=0 && end[k].x<=MZ_W*MZ_UNIT);
+                        CHECK(end[k].y>=0 && end[k].y<=MZ_H*MZ_UNIT);
+                    }
+                    /* A point halfway down an illuminated segment is live,
+                       including horizontal and reversed beams. */
+                    m.x=(uint16_t)((b.c.x+b.d.x)/2);
+                    m.y=(uint16_t)((b.c.y+b.d.y)/2);
+                    CHECK(mz_contact(&m)!=MZ_NONE);
+                }
+            }
+        }
+    }
+}
+
 int main(int argc,char **argv)
 {
     if (argc==2 && strcmp(argv[1],"--contacts")==0) return inspect_frames();
+    all_courses();
+    escort_timing();
     for (unsigned seed=0;seed<5;seed++) {
         path(seed,16);
         path(seed,20);
     }
     geometry();
     mz_state_t m;
-    mz_start(&m,0,true);
+    mz_start(&m,0,true,MZ_CROSS);
     move(&m,0,0,MZ_PERIOD+MZ_HOLD);
     move(&m,-20,0,359);
     CHECK(mz_tick(&m,1)==MZ_FRAME && m.x==MZ_R*MZ_UNIT);
@@ -141,7 +234,7 @@ int main(int argc,char **argv)
     /* Holding right from the starting point runs into a closed beam. */
     m.horizontal=20;
     CHECK(mz_tick(&m,1800)==MZ_INFRARED);
-    mz_start(&m,0,true);
+    mz_start(&m,0,true,MZ_CROSS);
     move(&m,0,0,MZ_HOLD+2000);
     m.x=117*MZ_UNIT; m.y=146*MZ_UNIT;
     CHECK(!mz_contact(&m));

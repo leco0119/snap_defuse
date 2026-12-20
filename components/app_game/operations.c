@@ -161,7 +161,7 @@ static bool configure(sd_state_t *s,unsigned value)
     else if (value==SD_INVERT) s->draft^=SD_REVERSE_BIT;
     else if (value==SD_ACCEPT && sd_code_valid(code)) {
         s->mission=SD_FREE;
-        s->maze.practice=false;
+        s->maze=(mz_state_t){0};
         s->seed=code;
         s->puzzle=sd_mission_puzzle(code,SD_FREE);
         s->menu=SD_MAIN;

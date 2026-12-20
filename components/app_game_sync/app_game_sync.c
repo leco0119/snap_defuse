@@ -98,7 +98,7 @@ static void publish_master(uint8_t *p,const sd_state_t *s)
         put16(p+73,m->clock); put16(p+75,m->hold);
         p[77]=(uint8_t)(m->horizontal+MZ_LIMIT);
         p[78]=(uint8_t)(m->vertical+MZ_LIMIT);
-        p[79]=(uint8_t)(m->relay | m->practice<<1);
+        p[79]=(uint8_t)(m->relay | m->practice<<1 | m->map<<2);
         return;
     }
     p[69]=(uint8_t)(s->fw.gate | s->sl.first<<2 | s->fw.last_hit<<4);
@@ -115,13 +115,15 @@ static bool read_maze(sd_state_t *s,const uint8_t *p)
     m->horizontal=(int8_t)(p[77]-MZ_LIMIT);
     m->vertical=(int8_t)(p[78]-MZ_LIMIT);
     m->relay=(p[79]&1)!=0; m->practice=(p[79]&2)!=0;
+    m->map=p[79]>>2;
+    if (m->map>=MZ_MAPS || (!m->practice && m->map!=sd_maze_map(s->mission,s->seed))) return false;
     if (m->practice!=(p[2]==KD_DRILL)) return false;
     s->sl.first=p[68]&3;
     s->sl.epoch=get16(p+50);
     if (s->sl.first) s->sl.pressed_at=get24(p+64);
     else s->sl.delta_ms=get24(p+64);
-    if (p[77]>2*MZ_LIMIT || p[78]>2*MZ_LIMIT || p[79]>3 || m->phase>MZ_DONE ||
-        m->hit>MZ_SWEEP || (m->phase==MZ_HIT)!=(m->hit!=0) || m->clock>=MZ_PERIOD ||
+    if (p[77]>2*MZ_LIMIT || p[78]>2*MZ_LIMIT || m->phase>MZ_DONE ||
+        m->hit>MZ_SWEEP || (m->phase==MZ_HIT)!=(m->hit!=0) || m->clock>=mz_period(m->map) ||
         m->hold>=(m->phase==MZ_HIT?MZ_RETRY:MZ_HOLD) || m->x>MZ_W*MZ_UNIT || m->y>MZ_H*MZ_UNIT ||
         s->sl.first>SL_EXPERT || s->sl.pressed_at>s->elapsed || s->sl.delta_ms>s->elapsed ||
         (s->sl.first && (m->phase!=MZ_DOCKED || !sd_in_maze(s))) ||

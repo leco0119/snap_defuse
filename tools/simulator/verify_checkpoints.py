@@ -1,4 +1,4 @@
-"""Replay L8/L9 on the native two-screen simulator. See docs/checkpoints.md."""
+"""Replay L8/L9 on the native two-screen simulator with checkpoint retries."""
 
 import argparse
 import json
@@ -9,10 +9,10 @@ from collections import Counter, defaultdict, deque
 from pathlib import Path
 
 from campaign import Campaign, host, project
-from verify_balance import PROFILES, Deadline, button, frames, lock, pose, trigger, tune, variant, wait_until
+from maze_routes import frames, leg, pad, pose, strike
+from verify_balance import PROFILES, Deadline, button, lock, trigger, tune, variant, wait_until
 
-# Milliseconds per complete module. The reference retains the L10 sample for
-# comparison. Recent adds the completed modules from the 1.11.2 boards.
+# Each pace profile specifies milliseconds per complete module.
 BASE = PROFILES["reference"]
 RECENT = BASE._replace(wire=9415, hold=26097, pulse=14710, firewall=29568)
 PACES = {
@@ -157,21 +157,12 @@ def solve(sim, kind, case, pace, start):
         raise AssertionError(kind)
 
 
-def at_phase(sim, goal):
-    delay = (goal - sim.game.metadata()["clock"]) % 8000
-    pose(sim, 0, 0, 0 if delay > 7966 else frames(delay))
-
-
 def checkpoint(sim, row, relay, timed):
     # Move into a live beam. Never inject a strike, edit a sensor snapshot,
     # or skip a tick. The closing direction is different on the two halves.
     if timed:
         sim.step(240 if relay else 330)
-    pose(sim, 16 if relay else 20, 0, 1)
-    for _ in range(60):
-        if sim.game.metadata()["maze"] == 2:
-            break
-        sim.step()
+    strike(sim)
     struck = sim.check(maze=2, errors=1, solved=7, relay=int(relay), phase="play")
     assert struck["hit"] in (2, 3)
     row["hit"] = struck["hit"]
@@ -183,7 +174,7 @@ def checkpoint(sim, row, relay, timed):
         if sim.game.metadata()["maze"] == 0:
             break
         sim.step()
-    location = [19000, 16400] if relay else [4400, 22200]
+    location = pad(row["maze_map"], int(relay))
     reset = sim.check(maze=0, hit=0, ball=location, errors=1, relay=int(relay), solved=7)
     row["reset_at"] = reset["elapsed"]
     row["reset_xy"] = reset["ball"]
@@ -203,24 +194,18 @@ def maze(sim, row, start, budget):
     timed = bool(budget)
     sim.step(12)
     s = sim.check(maze=1, hit=0, relay=0, errors=0)
+    row["maze_map"] = s["maze_map"]
     extra = 0
     if retry == "start":
         checkpoint(sim, row, False, timed)
         extra = row["moving_at"] - s["elapsed"]
-    pose(sim, 0, 16, 26)
-    sim.check(axes=[0, 16])
-    at_phase(sim, 1150)
-    pose(sim, 16, 0, 55)
-    pose(sim, 0, 0, 14)
+    leg(sim)
     ring = sim.check(maze=1, relay=1, hit=0, errors=int(retry == "start"))
     row["ring_at"] = ring["elapsed"]
     if retry == "relay":
         checkpoint(sim, row, True, timed)
         extra = row["moving_at"] - ring["elapsed"]
-        at_phase(sim, 3450)
-    pose(sim, 16, 16, 41)
-    pose(sim, 16, 0, 28)
-    pose(sim, 0, 0, 14)
+    leg(sim, True)
     errors = int(retry != "clean")
     dock = sim.check(maze=3, hit=0, first=0, errors=errors)
     row["dock_at"] = dock["elapsed"]

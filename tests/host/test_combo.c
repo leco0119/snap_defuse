@@ -25,6 +25,7 @@ static void mirror(void)
     CHECK(!memcmp(s->puzzle.wires,t->puzzle.wires,sizeof s->puzzle.wires));
     CHECK(!strcmp(s->puzzle.serial,t->puzzle.serial) && s->last_wire==t->last_wire);
     CHECK(s->maze.x==t->maze.x && s->maze.y==t->maze.y && s->maze.phase==t->maze.phase);
+    CHECK(s->maze.map==t->maze.map);
     CHECK(s->maze.clock==t->maze.clock && s->maze.hit==t->maze.hit && s->maze.hold==t->maze.hold);
     CHECK(s->maze.horizontal==t->maze.horizontal && s->maze.vertical==t->maze.vertical);
     CHECK(s->rune_step==t->rune_step && s->rune_wrong==t->rune_wrong);
@@ -365,10 +366,53 @@ static void maze_signals(void)
     reject(&wire,74,0xff);
     reject(&wire,77,41);
     reject(&wire,79,2);
+    reject(&wire,79,4); /* Wrong course for this campaign seed. */
+    reject(&wire,79,MZ_MAPS<<2);
     expert.game.maze_enabled=false;
     CHECK(!sd_receive(&expert,0,&wire));
     expert.game.maze_enabled=true;
     CHECK(sd_receive(&expert,0,&wire));
+}
+
+static void drill_maps(void)
+{
+    field=(sd_peer_t){0};
+    expert=(sd_peer_t){0};
+    sd_init_seeded(&field.game,40);
+    sd_init(&expert.game);
+    field.game.maze_enabled=expert.game.maze_enabled=true;
+    field.game.tactile_enabled=expert.game.tactile_enabled=true;
+    s->phase=SD_LOBBY;
+    s->manual=s->docked=true;
+    s->mission=SD_FINAL;
+    s->maze.practice=true;
+    s->puzzle=(sd_puzzle_t){0};
+    CHECK(!sd_apply(&field.game,(sd_input_t){s->round,1,1,SD_DRILL_MAP,1}));
+    CHECK(!sd_apply(&field.game,(sd_input_t){s->round,1,0,SD_DRILL_MAP,MZ_MAPS}));
+    for(uint8_t i=1;i<MZ_MAPS;i++) {
+        s->ready=2;
+        CHECK(sd_apply(&field.game,(sd_input_t){s->round,(uint32_t)i+1,0,SD_DRILL_MAP,i}));
+        CHECK(s->maze.map==i && !s->ready);
+        sd_packet_t packet;
+        sd_publish(&field,&packet);
+        CHECK(sd_receive(&expert,0,&packet) && t->maze.map==i && t->maze.practice);
+    }
+    s->ready=3;
+    s->phase=SD_ARMED;
+    CHECK(!sd_apply(&field.game,(sd_input_t){s->round,10,0,SD_DRILL_MAP,0}));
+    sd_step(&field.game,(sd_pose_t){.online=true,.manual=true},SD_SEPARATE_MS);
+    CHECK(sd_in_maze(s) && s->maze.map==MZ_ESCORT);
+    sd_packet_t packet;
+    s->maze.phase=MZ_MOVING;
+    s->maze.clock=8999;
+    sd_publish(&field,&packet);
+    CHECK(sd_receive(&expert,0,&packet) && t->maze.clock==8999 && t->maze.map==MZ_ESCORT);
+    s->maze.clock=9000;
+    sd_publish(&field,&packet);
+    CHECK(!sd_receive(&expert,0,&packet));
+    s->maze.clock=0;
+    CHECK(sd_apply(&field.game,(sd_input_t){s->round,11,0,SD_EXIT_DRILL,0}));
+    CHECK(s->phase==SD_LOBBY && s->maze.practice && s->maze.map==MZ_ESCORT);
 }
 
 int main(void)
@@ -378,6 +422,7 @@ int main(void)
     polarities();
     master_validation();
     maze_signals();
+    drill_maps();
     puts("24 three-card and 96 four-card rounds, both roles, KD9 validation and long timers passed");
     return 0;
 }

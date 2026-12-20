@@ -338,7 +338,7 @@ def run(game):
     action(39)
     assert pixels(1)==reference
     assert pixels(0)==tutorial
-    # 13 long drags recorded on the agent during the 2026-12-16 two-board run.
+    # Long horizontal strokes with vertical drift across the wire panels.
     # Test each separately so earlier successes cannot hide later attempts.
     strokes=[
         (1,147,308,400,289,2),(1,118,313,387,291,2),

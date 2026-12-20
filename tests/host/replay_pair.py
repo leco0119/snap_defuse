@@ -1,4 +1,4 @@
-"""Replay the 2026-12-16 two-board run through the compiled Snap Lab code."""
+"""Replay paired contact events through the magnetic and docking models."""
 
 import argparse
 import json
@@ -9,7 +9,7 @@ import sys
 
 EDGE = {'TOP': 1, 'RIGHT': 2, 'BOTTOM': 3, 'LEFT': 4}
 # Zero-based attach index on board A, local edge, peer edge and rotation.
-# Keep the recorded session IDs in the private capture, not in the fixture.
+# Session IDs are resolved from the supplied input.
 EXPECTED = [
     (0, 4, 2, 0), (1, 4, 2, 0), (2, 4, 2, 0),
     (3, 2, 4, 0), (4, 2, 4, 0), (5, 2, 4, 0),

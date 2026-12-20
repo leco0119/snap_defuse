@@ -55,9 +55,18 @@ static void select_mission(sd_game_t *game,bool back)
         i=(i+(back?count-1:1))%count;
     } while ((!game->tactile_enabled && carousel[i]>SD_RUNES) ||
              (!game->maze_enabled && carousel[i]>=SD_CRISIS));
-    s->maze.practice=carousel[i]==SD_MISSIONS;
+    s->maze=(mz_state_t){.practice=carousel[i]==SD_MISSIONS};
     s->mission=s->maze.practice?SD_FINAL:carousel[i];
     s->puzzle=sd_random_mission(s->mission)?(sd_puzzle_t){0}:sd_mission_puzzle(s->seed,s->mission);
+}
+
+unsigned sd_maze_map(unsigned mission,uint32_t seed)
+{
+    /* Keep the module draw and other puzzles independent of this draw.
+       Custom challenges can reproduce the same course from their code. */
+    uint32_t stream=seed^0x4245414du; /* BEAM */
+    unsigned count=mission==SD_CRISIS?3:mission==SD_CRITICAL?5:MZ_MAPS;
+    return draw(&stream)%count;
 }
 
 sd_module_t sd_module(unsigned deck, unsigned slot)
@@ -467,7 +476,7 @@ bool sd_apply(sd_game_t *game, sd_input_t input)
     if (input.op==SD_EXIT_DRILL && s->manual && s->maze.practice && sd_in_maze(s)) {
         *s=(sd_state_t){.round=s->round+1,.seed=s->seed,.puzzle=s->puzzle,
             .mission=SD_FINAL,.agent=s->agent,.phase=SD_LOBBY,.docked=true,
-            .manual=true,.options=s->options,.unlocked=s->unlocked,.maze={.practice=true}};
+            .manual=true,.options=s->options,.unlocked=s->unlocked,.maze={.practice=true,.map=s->maze.map}};
         return true;
     }
     if (s->phase == SD_RESULT && (input.op==SD_HOME || input.op==SD_RETRY || input.op==SD_NEXT)) {
@@ -497,6 +506,10 @@ bool sd_apply(sd_game_t *game, sd_input_t input)
         if (input.op == SD_READY) {
             if (input.value) s->ready |= 1u << input.source;
             else s->ready &= ~(1u << input.source);
+        } else if (input.op==SD_DRILL_MAP && agent && s->maze.practice && s->phase==SD_LOBBY &&
+                   input.value<MZ_MAPS && input.value!=s->maze.map) {
+            s->maze.map=input.value;
+            s->ready=0;
         } else if (input.op == SD_SWAP || (agent && input.op == SD_MISSION)) {
             if (input.op == SD_SWAP) s->agent ^= 1;
             else {
@@ -545,7 +558,7 @@ bool sd_apply(sd_game_t *game, sd_input_t input)
         if (sd_in_maze(s)) {
             /* A solved lock no longer owns the axes in the maze snapshot. */
             s->sl.x=s->sl.y=0;
-            mz_start(&s->maze,s->seed,false);
+            mz_start(&s->maze,s->seed,false,sd_maze_map(s->mission,s->seed));
             pause_maze(game);
         }
         if (sd_in_map(s)) ++s->fw.epoch;
@@ -626,7 +639,7 @@ void sd_step(sd_game_t *game, sd_pose_t p, uint32_t dt)
         s->phase = SD_PLAY;
         if (s->maze.practice) {
             s->focus=(uint8_t)sd_slot(sd_deck(s),MOD_MAZE);
-            mz_start(&s->maze,s->seed,true);
+            mz_start(&s->maze,s->seed,true,s->maze.map);
             pause_maze(game);
             return;
         }
@@ -643,7 +656,7 @@ void sd_step(sd_game_t *game, sd_pose_t p, uint32_t dt)
                    fences off delayed tilt and trigger packets. */
                 *s=(sd_state_t){.round=s->round+1,.seed=s->seed,.puzzle=s->puzzle,
                     .mission=SD_FINAL,.agent=s->agent,.phase=SD_LOBBY,
-                    .docked=true,.options=s->options,.unlocked=s->unlocked,.maze={.practice=true}};
+                    .docked=true,.options=s->options,.unlocked=s->unlocked,.maze={.practice=true,.map=s->maze.map}};
                 game->tilt_lease[0]=game->tilt_lease[1]=0;
                 game->seen[0]=game->seen[1]=0;
             } else if (s->maze.phase!=MZ_DONE) {

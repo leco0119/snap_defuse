@@ -1,7 +1,7 @@
 # Run the project-local Raylib Lite dual-screen simulator. Never opens a board.
 [CmdletBinding()]
 param(
-    [ValidateSet('play','check','replay','firewall','runes','tactile','sync','combo','master','maze','records','progress','operations','campaign','balance','checkpoints','partners')][string]$Mode='play',
+    [ValidateSet('play','check','replay','firewall','runes','tactile','sync','combo','master','maze','courses','records','progress','operations','campaign','balance','checkpoints','partners')][string]$Mode='play',
     [ValidateRange(1024,65535)][int]$Port=8462
 )
 $ErrorActionPreference='Stop'
@@ -34,7 +34,7 @@ try {
         python mosaico.py game sim --project projects/snap_defuse --listen 127.0.0.1 --port $Port
     } elseif ($Mode -eq 'balance') {
         python (Join-Path $PSScriptRoot 'verify_balance.py') --compare
-    } elseif ($Mode -in 'records','progress','operations','campaign','checkpoints') {
+    } elseif ($Mode -in 'records','progress','operations','campaign','checkpoints','courses') {
         python (Join-Path $PSScriptRoot "verify_$Mode.py")
     } elseif ($Mode -eq 'check') {
         python (Join-Path $PSScriptRoot 'verify_pair.py')

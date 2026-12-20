@@ -316,8 +316,20 @@ static uint32_t draw_sample(void *context)
    Capture checkpoint transitions here even if the display skips a frame. */
 static void trace_campaign(const sd_radio_t *r,const sd_state_t *s,const sd_state_t *old)
 {
-    if (!sd_random_mission(s->mission) || s->maze.practice || s->phase==SD_PAIR) return;
+    if (s->phase==SD_PAIR) return;
     char role=s->agent==r->side?'A':'E';
+    const mz_state_t *m=&s->maze;
+    if (m->practice) {
+        if (!old->maze.practice || m->map!=old->maze.map || s->round!=old->round ||
+            s->agent!=old->agent || s->phase!=old->phase || s->ready!=old->ready ||
+            m->phase!=old->maze.phase || m->relay!=old->maze.relay || m->hit!=old->maze.hit)
+            ESP_LOGI(TAG,"SDCOURSE role=%c round=%" PRIu32 " rev=%" PRIu32 " map=%u phase=%s ready=%u"
+                     " t=%" PRIu32 " p=%u relay=%u hit=%u c=%u x=%u y=%u dt=%" PRIu32,
+                     role,s->round,r->peer.revision,m->map+1u,phases[s->phase],s->ready,
+                     s->elapsed,m->phase,m->relay,m->hit,m->clock,m->x,m->y,s->sl.delta_ms);
+        return;
+    }
+    if (!sd_random_mission(s->mission)) return;
     unsigned level=sd_level(s->mission);
     if (s->phase!=old->phase || s->mission!=old->mission || s->round!=old->round ||
         s->ready!=old->ready || s->agent!=old->agent || s->seed!=old->seed || old->maze.practice ||
@@ -329,7 +341,6 @@ static void trace_campaign(const sd_radio_t *r,const sd_state_t *s,const sd_stat
                  s->phase>=SD_PLAY?s->seed:UINT32_C(0),sd_module(deck,1),sd_module(deck,2),
                  sd_module(deck,3),sd_module(deck,4));
     }
-    const mz_state_t *m=&s->maze;
     if ((sd_in_maze(s) || sd_in_maze(old)) &&
         (m->phase!=old->maze.phase || m->relay!=old->maze.relay || m->hit!=old->maze.hit ||
          s->focus!=old->focus || s->phase!=old->phase || s->strikes!=old->strikes))
@@ -381,7 +392,7 @@ static uint16_t tick(const snap_link_t *link,uint32_t boot,uint32_t now)
         s->ready!=old->ready || s->mission!=old->mission || s->solved!=old->solved ||
         s->focus!=old->focus || s->strikes!=old->strikes || s->note!=old->note ||
         s->maze.phase!=old->maze.phase || s->maze.relay!=old->maze.relay ||
-        s->maze.practice!=old->maze.practice ||
+        s->maze.practice!=old->maze.practice || s->maze.map!=old->maze.map ||
         s->rune_step!=old->rune_step || s->tp.band!=old->tp.band || s->tp.error!=old->tp.error ||
         s->sl.first!=old->sl.first || s->sl.epoch!=old->sl.epoch ||
         s->fw.pos!=old->fw.pos || s->fw.gate!=old->fw.gate ||
@@ -481,10 +492,10 @@ static void trace_maze(const frame_t *f,uint32_t displayed)
     bool field=s->agent==f->side;
     /* stamp = before send on the field, after receive on the expert.
        Times are local milliseconds. Match by round and revision, not USB. */
-    ESP_LOGI(TAG,"SDMZ role=%c round=%" PRIu32 " rev=%" PRIu32 " epoch=%u at=%" PRIu32
+    ESP_LOGI(TAG,"SDMZ role=%c round=%" PRIu32 " rev=%" PRIu32 " map=%u epoch=%u at=%" PRIu32
              " stamp=%" PRIu32 " in=%" PRIu32 " fa=%" PRIu32 " ex=%" PRIu32
              " c=%u x=%u y=%u v=%d h=%d p=%u relay=%u hit=%u drill=%u first=%u dt=%" PRIu32,
-             field?'A':'E',s->round,f->revision,s->sl.epoch,displayed,f->stamp,
+             field?'A':'E',s->round,f->revision,m->map+1u,s->sl.epoch,displayed,f->stamp,
              field?f->remote_input:0,f->field_seq,f->expert_seq,m->clock,m->x,m->y,m->vertical,
              m->horizontal,m->phase,m->relay,m->hit,m->practice,s->sl.first,s->sl.delta_ms);
 }

@@ -6,6 +6,7 @@ def run(sim):
     # Permanent IDs index old scores. Tiers 1, 2 and 3 mean easy, medium and hard.
     ids = (0, 3, 4, 2, 5, 6, 7, 8, 9, 10)
     tiers = (0, 1, 1, 2, 1, 2, 2, 3, 3, 3)
+    maze_pools = {8: set(range(1, 4)), 9: set(range(1, 6)), 10: set(range(1, 7))}
     recipes = ((1, 1), (1, 1), (2, 2), (1, 3), (1, 3),
                (1, 1, 2), (1, 2, 2), (1, 2, 2, 3), (1, 2, 3, 3), (2, 2, 3, 3))
 
@@ -14,7 +15,7 @@ def run(sim):
         s = sim.check(phase=phase, mission=ids[level-1], level=level, cards=[0]*4,
                       tiers=list(recipe)+[0]*(4-len(recipe)), slots=len(recipe),
                       map_slot=0, sync_slot=0, rune_slot=0, gravity_slot=0, pulse_slot=0,
-                      maze_slot=0, ms=0, **expected)
+                      maze_slot=0, maze_map=0, ms=0, **expected)
         if level >= 6:
             assert s["seed"] == 0
 
@@ -26,6 +27,9 @@ def run(sim):
         assert len(set(cards)) == len(cards) and sum(c<=3 for c in cards) <= 1
         if 9 in cards:
             assert level >= 8 and cards[-1] == 9 and s["maze_slot"] == 4
+            assert s["maze_map"] in maze_pools[level]
+        else:
+            assert not s["maze_map"]
         return cards, s["seed"]
 
     sim.action(43)
@@ -71,10 +75,13 @@ def run(sim):
         # Repeat from a known replay seed so sampling coverage is reproducible.
         sim.action(51 + (level-6)*2)
         seen, previous, examples = set(), None, set()
+        courses = set()
         for _ in range(256):
             cards, _ = draw(level)
             assert cards != previous, (level, cards)
             seen.add(cards)
+            if 9 in cards:
+                courses.add(sim.game.metadata()["maze_map"])
             previous = cards
             if level >= 8 and (9 in cards) not in examples:
                 sim.save(f"{level:02}-" + ("maze" if 9 in cards else "standard"))
@@ -86,6 +93,8 @@ def run(sim):
         assert len(seen) == count, (level, seen)
         if level >= 8:
             assert examples == {True, False}
+            assert courses == maze_pools[level]
+            print("Maze pool", level, sorted(courses))
         print(f"Level {level}: {len(seen)} lineups")
 
 

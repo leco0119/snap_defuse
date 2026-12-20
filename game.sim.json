@@ -12,6 +12,7 @@
     "components/app_game/tactile.c",
     "components/app_game/sync_lock.c",
     "components/app_game/maze.c",
+    "components/app_game/maze_maps.c",
     "components/app_game/wires.c",
     "components/app_game_sync/app_game_sync.c",
     "components/app_game_sync/progress.c",
