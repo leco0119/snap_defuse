@@ -7,4 +7,5 @@ typedef enum {
     FX_VENT, FX_WIN, FX_FAIL, FX_TICK
 } game_fx_t;
 esp_err_t sound_init(void);
+void sound_level(unsigned level); /* 0..3, 3 preserves the calibrated speaker level. */
 void sound_push(game_fx_t fx);

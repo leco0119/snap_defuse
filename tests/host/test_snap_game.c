@@ -255,7 +255,7 @@ static void test_updates(void)
     CHECK(sd_receive(&b,0,&first));
     CHECK(b.game.state.cut[0]==3 && b.game.state.cut[1]==12 && b.game.state.retry_dock);
     CHECK(b.game.state.seed==1499 && !strcmp(b.game.state.puzzle.serial,"S39-3A9"));
-    CHECK(!memcmp(a.game.state.puzzle.wires,b.game.state.puzzle.wires,8));
+    CHECK(!memcmp(a.game.state.puzzle.wires,b.game.state.puzzle.wires,sizeof a.game.state.puzzle.wires));
     sd_command_t evt;
     sd_pack_command((sd_input_t){1,1,1,SD_SWAP,0},0,&evt);
     CHECK(!sd_handle_command(&a,0,&evt));

@@ -79,6 +79,7 @@ typedef struct {
     uint64_t partner_id;
     bool docked;
     uint32_t docked_session;
+    uint32_t manual_session; /* Dedicated wireless link only. Never a physical dock. */
     snap_edge_t local_edge;
     snap_edge_t peer_edge;
     uint16_t rotation;

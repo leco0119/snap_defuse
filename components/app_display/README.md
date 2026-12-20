@@ -44,13 +44,17 @@ necessary, put them under `private/` and declare only `PRIV_INCLUDE_DIRS`.
 ## Game display
 
 Call game_display_start once instead of starting the GSP presenter. It reuses the
-panel and touch configuration. The single render task fills game_display_buffer
-and calls game_display_present. A concurrent input task calls game_display_touch.
-For a partial repaint call game_display_present_area with the fully redrawn
-rectangle. The first frame must be full-screen. Partial frames copy only that
-region to the front buffer once all transfers finish. Full frames skip unchanged
-eight-row strips and swap front and draw after the final transfer. The renderer
-may not rely on the old contents of the draw buffer.
-One internal DMA strip is reused only after transfer completion. A failed transfer
-stops rendering. Two full RGB565 buffers live in PSRAM. ESP-Iris snapshots copy
+panel and touch configuration. The renderer in app_play draws into a third
+RGB565 buffer in PSRAM. With the LCD task idle, game_display_exchange gives
+the LCD task this buffer and returns an unused buffer to the renderer. The
+LCD task calls game_display_present or game_display_present_area. The renderer
+can start work on the next frame while the transfer is in progress. Touch
+sampling is independent.
+
+The first frame must be full-screen. Partial frames copy only the fully
+redrawn rectangle to the front buffer after all transfers finish. Full frames
+skip unchanged eight-row strips and swap front and draw after the final
+transfer. The renderer cannot rely on the old contents of its buffer.
+Two internal DMA strips alternate so byte swapping can overlap one pending
+transfer. A failed transfer stops presentation. ESP-Iris snapshots copy
 the most recently completed frame under a mutex. Buffers live until reboot.

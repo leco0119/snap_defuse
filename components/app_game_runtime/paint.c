@@ -3,6 +3,15 @@
 #include <math.h>
 #include <stdlib.h>
 
+const sd_role_t sd_role_field={
+    .accent=AMBER,.shade=0xb4561e,.panel=0x111824,.raised=0x1a2331,.soft=0xa9b7c8,.line=0x3a4658,
+    .dark=0x0b111b,.ground=0x0e141e,.fall=0x090e17,.dot=0x1e2734,.grid=0
+};
+const sd_role_t sd_role_expert={
+    .accent=MINT,.shade=0x138184,.panel=0x0a2436,.raised=0x0e3047,.soft=0xa9c1cf,.line=0x2b5a73,
+    .dark=0x05131f,.ground=0x081d31,.fall=0x06182a,.dot=0x174560,.grid=0x0b2638
+};
+
 int lo(int a,int b) {return a<b?a:b;}
 int hi(int a,int b) {return a>b?a:b;}
 
@@ -178,7 +187,8 @@ void logo(panel_t *p)
 
 void backdrop(panel_t *p,int cy)
 {
-    ink_t base=p->agent?0x141820:0x0a1c2b, fall=p->agent?0x0c1119:0x07131f;
+    const sd_role_t *role=sd_role(p->agent);
+    ink_t base=role->ground, fall=role->fall;
     /* Bake a subtle highlight into each scanline instead of blending a
        screen-sized floating-point glow over pixels in external RAM. */
     for(int y=0;y<480;y++) {
@@ -187,11 +197,11 @@ void backdrop(panel_t *p,int cy)
         row(p,0,y,480,mix(bg,p->accent,hi(0,7-d/19)));
     }
     for(int i=0;i<480;i+=24) {
-        if(!p->agent) {
-            row(p,0,i,480,0x102633);
-            block(p,i,0,1,480,0x102633);
+        if(role->grid) {
+            row(p,0,i,480,role->grid);
+            block(p,i,0,1,480,role->grid);
         }
-        for(int j=0;j<480;j+=24) block(p,j-1,i-1,2,2,p->agent?0x29303a:0x173949);
+        for(int j=0;j<480;j+=24) block(p,j-1,i-1,2,2,role->dot);
     }
     for (int i=0;i<2;i++) {
         int x=i?463:16;

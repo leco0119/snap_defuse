@@ -72,7 +72,7 @@ bool sl_move(sl_state_t *s,const sl_deal_t *q,bool field,uint8_t position)
     return true;
 }
 
-sl_result_t sl_press(sl_state_t *s,const sl_deal_t *q,bool field,uint32_t elapsed)
+sl_result_t sl_pair(sl_state_t *s,bool field,uint32_t elapsed)
 {
     unsigned role=field?SL_FIELD:SL_EXPERT;
     if (!s->first || s->first==role) {
@@ -85,6 +85,12 @@ sl_result_t sl_press(sl_state_t *s,const sl_deal_t *q,bool field,uint32_t elapse
     }
     s->delta_ms=elapsed-s->pressed_at;
     sl_cancel(s);
-    if (s->delta_ms>SL_WINDOW_MS) return SL_LATE;
+    return s->delta_ms>SL_WINDOW_MS?SL_LATE:SL_MATCH;
+}
+
+sl_result_t sl_press(sl_state_t *s,const sl_deal_t *q,bool field,uint32_t elapsed)
+{
+    sl_result_t result=sl_pair(s,field,elapsed);
+    if (result!=SL_MATCH) return result;
     return sl_contains(q->goal,s->x,s->y)?SL_MATCH:SL_OUTSIDE;
 }

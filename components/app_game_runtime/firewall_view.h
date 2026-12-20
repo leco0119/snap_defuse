@@ -3,6 +3,8 @@
 #include "paint.h"
 
 unsigned fw_cell_at(bool field,int x,int y);
+/* One-based chart number, zero outside the six cards. */
+unsigned fw_chart_at(int x,int y);
 unsigned fw_button_at(int x,int y);
 void fw_thumbnail(panel_t *p,int x,int y);
 void fw_field(panel_t *p,const sd_view_t *v);

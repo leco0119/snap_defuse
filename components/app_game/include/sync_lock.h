@@ -22,4 +22,6 @@ bool sl_contains(sl_box_t box,unsigned x,unsigned y);
 void sl_cancel(sl_state_t *s);
 /* Absolute one-axis motion. Returns false on a swept collision and recoils. */
 bool sl_move(sl_state_t *s,const sl_deal_t *deal,bool field,uint8_t position);
+/* Pair a trigger on a locked target, independent of the slider hit test. */
+sl_result_t sl_pair(sl_state_t *s,bool field,uint32_t elapsed);
 sl_result_t sl_press(sl_state_t *s,const sl_deal_t *deal,bool field,uint32_t elapsed);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include "include/sd_view.h"
+#include "sd_theme.h"
 typedef uint32_t ink_t;
 typedef struct {
     uint16_t *fb;
@@ -10,12 +11,6 @@ typedef struct {
     bool agent;
 } panel_t;
 
-enum {
-    IVORY=0xfff6dc, WHITE=0xf4f7ff, COAL=0x090e17, INK=0x060c13, STEEL=0xa0b0c3,
-    AMBER=0xffa43e, LEMON=0xffd269, FLAME=0xe15927, RED=0xff6465,
-    MINT=0x46efcf, TEAL=0x127f86, CYAN=0x59d9ff, GREEN=0xa0f88b, GRAY=0x758096,
-    BLACK_WIRE=0x0b0b12
-};
 int lo(int a,int b);
 int hi(int a,int b);
 ink_t mix(ink_t a,ink_t b,int opacity);
@@ -44,5 +39,6 @@ void core(panel_t *p,int x,int y,ink_t c);
 void wire(panel_t *p,int x,int y,int w,int sag,int width,ink_t c);
 void cable(panel_t *p,int x,int y,int w,int sag,int width,ink_t c,int gap,int spring);
 void book(panel_t *p,int x,int y);
+ink_t timer_ink(uint32_t ms);
 void timer(panel_t *p,int x,int y,uint32_t ms,int size,ink_t color);
 void timer_mmss(panel_t *p,int x,int y,uint32_t ms,int size,ink_t color);

@@ -63,9 +63,7 @@ def run(game):
     def start(swapped=False):
         action(43)
         check(phase="lobby", seed=40, agent=0)
-        tap(78, 166)
-        tap(78, 166)
-        tap(78, 166)
+        tap(400, 166)
         check(mission=3)
         if swapped:
             tap(120, 410, True)

@@ -29,22 +29,25 @@ else()
 endif()
 add_test(NAME test_wires COMMAND test_wires)
 
-add_executable(test_radio test_radio.c
-    ../../components/app_game/firewall.c
-    ../../components/app_game/app_game.c ../../components/app_game/wires.c
-    ../../components/app_game_sync/app_game_sync.c ../../components/app_game_sync/sd_radio.c
-    "${SNAP_LINK_DIR}/snap_link.c")
-target_include_directories(test_radio PRIVATE ../../components/app_game_sync/include)
-if(MSVC)
-    target_compile_options(test_radio PRIVATE /W4 /WX /utf-8)
-else()
-    target_compile_options(test_radio PRIVATE -Wall -Wextra -Werror -pedantic)
-endif()
-add_test(NAME test_radio COMMAND test_radio)
+foreach(target test_radio test_progress test_operations)
+    add_executable(${target} ${target}.c
+        ../../components/app_game/firewall.c
+        ../../components/app_game/app_game.c ../../components/app_game/operations.c ../../components/app_game/wires.c
+        ../../components/app_game_sync/app_game_sync.c ../../components/app_game_sync/sd_radio.c
+        ../../components/app_game_sync/progress.c ../../components/app_game/records.c
+        "${SNAP_LINK_DIR}/snap_link.c")
+    target_include_directories(${target} PRIVATE ../../components/app_game_sync/include)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /W4 /WX /utf-8)
+    else()
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Werror -pedantic)
+    endif()
+    add_test(NAME ${target} COMMAND ${target})
+endforeach()
 
 add_executable(test_snap_game test_snap_game.c
     ../../components/app_game/firewall.c
-    ../../components/app_game/app_game.c
+    ../../components/app_game/app_game.c ../../components/app_game/operations.c
     ../../components/app_game/wires.c
     ../../components/app_game_sync/app_game_sync.c
     "${SNAP_LINK_DIR}/snap_link.c")
@@ -57,7 +60,7 @@ endif()
 add_test(NAME test_snap_game COMMAND test_snap_game)
 
 add_executable(test_firewall test_firewall.c
-    ../../components/app_game/app_game.c ../../components/app_game/firewall.c
+    ../../components/app_game/app_game.c ../../components/app_game/operations.c ../../components/app_game/firewall.c
     ../../components/app_game/wires.c ../../components/app_game_sync/app_game_sync.c)
 target_include_directories(test_firewall PRIVATE ../../components/app_game_sync/include)
 if(MSVC)
@@ -68,7 +71,7 @@ endif()
 add_test(NAME test_firewall COMMAND test_firewall)
 
 add_executable(test_runes test_runes.c
-    ../../components/app_game/app_game.c ../../components/app_game/firewall.c
+    ../../components/app_game/app_game.c ../../components/app_game/operations.c ../../components/app_game/firewall.c
     ../../components/app_game/wires.c ../../components/app_game_sync/app_game_sync.c)
 target_include_directories(test_runes PRIVATE ../../components/app_game_sync/include)
 if(MSVC)
@@ -80,7 +83,7 @@ add_test(NAME test_runes COMMAND test_runes)
 
 add_executable(test_tactile test_tactile.c
     ../../components/app_play/motion.c
-    ../../components/app_game/app_game.c ../../components/app_game/firewall.c
+    ../../components/app_game/app_game.c ../../components/app_game/operations.c ../../components/app_game/firewall.c
     ../../components/app_game/wires.c ../../components/app_game_sync/app_game_sync.c)
 target_include_directories(test_tactile PRIVATE ../../components/app_game_sync/include)
 if(MSVC)
@@ -92,7 +95,7 @@ endif()
 add_test(NAME test_tactile COMMAND test_tactile)
 
 add_executable(test_sync_lock test_sync_lock.c
-    ../../components/app_game/app_game.c ../../components/app_game/firewall.c
+    ../../components/app_game/app_game.c ../../components/app_game/operations.c ../../components/app_game/firewall.c
     ../../components/app_game/wires.c ../../components/app_game_sync/app_game_sync.c)
 target_include_directories(test_sync_lock PRIVATE ../../components/app_game_sync/include)
 if(MSVC)
@@ -102,16 +105,50 @@ else()
 endif()
 add_test(NAME test_sync_lock COMMAND test_sync_lock)
 
-foreach(target test_radio test_snap_game test_firewall test_runes test_tactile test_sync_lock)
+add_executable(test_maze test_maze.c ../../components/app_game/maze.c)
+if(MSVC)
+    target_compile_options(test_maze PRIVATE /W4 /WX /utf-8)
+else()
+    target_compile_options(test_maze PRIVATE -Wall -Wextra -Werror -pedantic)
+endif()
+add_test(NAME test_maze COMMAND test_maze)
+
+add_executable(test_combo test_combo.c
+    ../../components/app_game/app_game.c ../../components/app_game/operations.c ../../components/app_game/firewall.c
+    ../../components/app_game/wires.c ../../components/app_game_sync/app_game_sync.c)
+target_include_directories(test_combo PRIVATE ../../components/app_game_sync/include)
+if(MSVC)
+    target_compile_options(test_combo PRIVATE /W4 /WX /utf-8)
+else()
+    target_compile_options(test_combo PRIVATE -Wall -Wextra -Werror -pedantic)
+endif()
+add_test(NAME test_combo COMMAND test_combo)
+
+add_executable(test_records test_records.c ../../components/app_game/records.c
+    ../../components/app_game/app_game.c ../../components/app_game/operations.c ../../components/app_game/firewall.c
+    ../../components/app_game/wires.c ../../components/app_game_sync/app_game_sync.c
+    "${SNAP_LINK_DIR}/snap_link.c")
+target_include_directories(test_records PRIVATE ../../components/app_game_sync/include)
+if(MSVC)
+    target_compile_options(test_records PRIVATE /W4 /WX /utf-8)
+else()
+    target_compile_options(test_records PRIVATE -Wall -Wextra -Werror -pedantic)
+endif()
+add_test(NAME test_records COMMAND test_records)
+
+target_sources(test_operations PRIVATE "${SNAP_LINK_DIR}/snap_wireless.c")
+foreach(target test_records test_radio test_operations test_progress test_snap_game test_firewall test_runes test_tactile test_sync_lock test_combo)
     target_sources(${target} PRIVATE ../../components/app_game/runes.c ../../components/app_game/tactile.c
-        ../../components/app_game/sync_lock.c)
+        ../../components/app_game/sync_lock.c ../../components/app_game/maze.c)
 endforeach()
 
 # The host renderer uses the same generated glyphs as the device.
 if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/../../build-host/type.inc")
-    add_executable(test_render test_render.c ../../tools/simulator/pair.c
-        ../../components/app_game/sync_lock.c
+    add_executable(test_render test_render.c "${SNAP_LINK_DIR}/snap_wireless.c" ../../tools/simulator/pair.c ../../components/app_game/records.c
+        ../../components/app_game_sync/progress.c
+        ../../components/app_game/sync_lock.c ../../components/app_game/maze.c
         ../../components/app_game_runtime/sync_view.c
+        ../../components/app_game_runtime/maze_view.c
         ../../components/app_game/tactile.c
         ../../components/app_game_runtime/tactile_view.c
         ../../components/app_game/runes.c
@@ -119,11 +156,12 @@ if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/../../build-host/type.inc")
         ../../components/app_game/firewall.c
         ../../components/app_game_runtime/firewall_view.c
         ../../components/app_game_runtime/vent_view.c
-        ../../components/app_game/app_game.c ../../components/app_game/wires.c
+        ../../components/app_game/app_game.c ../../components/app_game/operations.c ../../components/app_game/wires.c
         ../../components/app_game_sync/app_game_sync.c
         ../../components/app_game_runtime/paint.c
         ../../components/app_game_runtime/illustrations.c
         ../../components/app_game_runtime/screens.c
+        ../../components/app_game_runtime/operations_view.c
         "${SNAP_LINK_DIR}/snap_link.c")
     if(MSVC)
         target_compile_options(test_render PRIVATE /utf-8)

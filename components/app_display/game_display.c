@@ -78,7 +78,7 @@ esp_err_t game_display_start(void)
     lcd.lock=xSemaphoreCreateMutex();
     lcd.front=heap_caps_calloc(1,BYTES,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
     lcd.draw=heap_caps_malloc(BYTES,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
-    lcd.dma=heap_caps_malloc(2*W*LINES,MALLOC_CAP_INTERNAL|MALLOC_CAP_DMA);
+    lcd.dma=heap_caps_malloc(2*W*LINES*sizeof *lcd.dma,MALLOC_CAP_INTERNAL|MALLOC_CAP_DMA);
     esp_err_t err=ESP_ERR_NO_MEM;
     if (lcd.ready && lcd.lock && lcd.front && lcd.draw && lcd.dma) {
         const esp_lcd_panel_io_callbacks_t callbacks={.on_color_trans_done=finished};
@@ -110,7 +110,17 @@ esp_err_t game_display_touch(int *x, int *y, bool *down)
     return ESP_OK;
 }
 
-uint16_t *game_display_buffer(void) { return lcd.draw; }
+uint16_t *game_display_exchange(uint16_t *frame)
+{
+    uint16_t *spare=lcd.draw;
+    lcd.draw=frame;
+    return spare;
+}
+
+static bool wait_for_strip(void)
+{
+    return xSemaphoreTake(lcd.ready,pdMS_TO_TICKS(500))==pdTRUE;
+}
 
 esp_err_t game_display_present_area(int x,int y,int w,int h)
 {
@@ -120,18 +130,26 @@ esp_err_t game_display_present_area(int x,int y,int w,int h)
     if (!lcd.presented && !full) return ESP_ERR_INVALID_STATE;
     /* Only a fully redrawn frame may swap the two pointers. For a partial
        repaint, draw contains valid pixels exclusively inside this rectangle. */
+    /* Fill the other DMA strip during the previous transfer. Keep just
+       one transaction outstanding for the panel's binary completion IRQ. */
+    bool pending=false;
+    int bank=0;
     for (int top=y;top<y+h;top+=LINES) {
         int n=y+h-top<LINES?y+h-top:LINES;
         const uint16_t *src=lcd.draw+top*W+x;
         if (full && lcd.presented && !memcmp(src,lcd.front+top*W,n*W*sizeof *src))
             continue;
+        uint16_t *dma=lcd.dma+bank*LINES*W;
         for (int i=0;i<n;i++) {
-            for (int j=0;j<w;j++) lcd.dma[i*w+j]=__builtin_bswap16(src[i*W+j]);
+            for (int j=0;j<w;j++) dma[i*w+j]=__builtin_bswap16(src[i*W+j]);
         }
-        esp_err_t err=esp_lcd_panel_draw_bitmap(lcd.config.display.hw.panel,x,top,x+w,top+n,lcd.dma);
+        if (pending && !wait_for_strip()) return ESP_ERR_TIMEOUT;
+        esp_err_t err=esp_lcd_panel_draw_bitmap(lcd.config.display.hw.panel,x,top,x+w,top+n,dma);
         if (err!=ESP_OK) return err;
-        if (xSemaphoreTake(lcd.ready,pdMS_TO_TICKS(500))!=pdTRUE) return ESP_ERR_TIMEOUT;
+        pending=true;
+        bank^=1;
     }
+    if (pending && !wait_for_strip()) return ESP_ERR_TIMEOUT;
     xSemaphoreTake(lcd.lock,portMAX_DELAY);
     if (full) {
         uint16_t *prev=lcd.front;

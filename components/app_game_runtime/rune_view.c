@@ -136,15 +136,15 @@ void rune_field(panel_t *p,const sd_view_t *v)
         chevron(p,48,167,-1,7,3,p->accent);
         label(p,66,167,18,WHITE,"返回");
     }
-    center(p,240,166,21,IVORY,"古代符文");
+    center(p,240,166,22,IVORY,"古代符文");
     for (int i=0;i<RUNE_KEYS;i++)
-        box(p,355+23*i,161,18,10,4,i<s->rune_step?GREEN:wrong && i==s->rune_step?RED:p->line);
+        box(p,355+23*i,161,18,10,4,i<s->rune_step?GREEN:wrong && i==s->rune_step?SD_DANGER:p->line);
     for (int i=0;i<RUNE_KEYS;i++) {
         int x=PANEL_X+(i%2)*PITCH_X,y=PANEL_Y+(i/2)*PITCH_Y;
         unsigned rank=0;
         for (unsigned n=0;n<s->rune_step;n++) if (q.order[n]==i) rank=n+1;
         bool miss=s->rune_wrong==i+1,hot=!rank && !wrong && touched(v->touch,true,i);
-        ink_t c=rank?GREEN:miss?RED:hot?IVORY:LEMON;
+        ink_t c=rank?GREEN:miss?SD_DANGER:hot?IVORY:LEMON;
         ink_t face=rank?0x193d35:miss?0x55212b:hot?0x604126:0x2c3746;
         box(p,x,y+3,PAD_W,PAD_H,15,INK);
         box(p,x,y+1,PAD_W,PAD_H,15,rank?0x0c2526:0x171e2a);
@@ -152,10 +152,10 @@ void rune_field(panel_t *p,const sd_view_t *v)
         rim(p,x,y,PAD_W,PAD_H-4,14,2,rank||miss||hot?c:0x566276,face);
         glyph(p,q.key[i],x+102,y+48,30,c,face);
         if (rank) badge(p,x+24,y+24,rank,GREEN,14);
-        if (miss) { line(p,x+16,y+16,x+31,y+31,4,RED); line(p,x+16,y+31,x+31,y+16,4,RED); }
+        if (miss) { line(p,x+16,y+16,x+31,y+31,4,SD_DANGER); line(p,x+16,y+31,x+31,y+16,4,SD_DANGER); }
     }
-    center(p,240,439,18,done?GREEN:wrong?RED:p->soft,
-           done?(s->solved==3?"符文正确，准备磁吸":"符文正确，模块已完成"):
+    center(p,240,439,18,done?GREEN:wrong?SD_DANGER:p->soft,
+           done?(sd_complete(s)?"符文正确，准备磁吸":"符文正确，模块已完成"):
            wrong?(s->phase==SD_RESULT?"顺序错误，失误已满":"顺序错误  ·  失误 +1，保留已按对的符文"):
            s->rune_step?"按搭档报出的顺序，继续点按":"描述四个图形，按搭档报的顺序点按");
 }
@@ -199,7 +199,7 @@ void rune_review(panel_t *p,const sd_state_t *s)
     rune_deal_t q=rune_deal(s->seed);
     char title[64];
     snprintf(title,sizeof title,"符文%s   /   %s列   /   正确顺序",s->rune_wrong?"按错":"超时",headers[q.column]);
-    center(p,240,267,18,RED,title);
+    center(p,240,267,18,SD_DANGER,title);
     for (unsigned i=0;i<RUNE_KEYS;i++) {
         int x=111+86*(int)i;
         bool next=i==s->rune_step;
@@ -211,7 +211,7 @@ void rune_review(panel_t *p,const sd_state_t *s)
     if (s->rune_wrong) {
         snprintf(title,sizeof title,"第 %u 步误按",s->rune_step+1);
         right(p,193,356,18,IVORY,title);
-        glyph(p,q.key[s->rune_wrong-1],216,356,12,RED,p->dark);
+        glyph(p,q.key[s->rune_wrong-1],216,356,12,SD_DANGER,p->dark);
         label(p,248,356,18,IVORY,"应按");
         glyph(p,q.key[q.order[s->rune_step]],308,356,12,LEMON,p->dark);
     } else {
