@@ -80,12 +80,8 @@ typedef struct {
 extern const sd_role_t sd_role_field, sd_role_expert;
 static inline const sd_role_t *sd_role(bool field) { return field?&sd_role_field:&sd_role_expert; }
 
-/* Type scale in pixels. Applied in Phase 1, which snaps today's in-between
-   sizes (16, 17, 19, 20, 21...) onto it. */
+/* Reference type sizes in pixels. Select a size by the text's role. */
 enum { SD_TYPE_DISPLAY=40, SD_TYPE_TITLE=28, SD_TYPE_HEADING=22, SD_TYPE_BODY=18, SD_TYPE_CAPTION=15 };
 
 /* Spacing on an 8 px grid; corner radii for chips, keys and cards. */
 enum { SD_GRID=8, SD_MARGIN=24, SD_RADIUS_S=6, SD_RADIUS_M=12, SD_RADIUS_L=20 };
-
-/* Phase 1 (1.8): values follow the style board. The amber core became white
-   so no core shares the field role colour. */
