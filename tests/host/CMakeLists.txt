@@ -67,9 +67,55 @@ else()
 endif()
 add_test(NAME test_firewall COMMAND test_firewall)
 
+add_executable(test_runes test_runes.c
+    ../../components/app_game/app_game.c ../../components/app_game/firewall.c
+    ../../components/app_game/wires.c ../../components/app_game_sync/app_game_sync.c)
+target_include_directories(test_runes PRIVATE ../../components/app_game_sync/include)
+if(MSVC)
+    target_compile_options(test_runes PRIVATE /W4 /WX /utf-8)
+else()
+    target_compile_options(test_runes PRIVATE -Wall -Wextra -Werror -pedantic)
+endif()
+add_test(NAME test_runes COMMAND test_runes)
+
+add_executable(test_tactile test_tactile.c
+    ../../components/app_play/motion.c
+    ../../components/app_game/app_game.c ../../components/app_game/firewall.c
+    ../../components/app_game/wires.c ../../components/app_game_sync/app_game_sync.c)
+target_include_directories(test_tactile PRIVATE ../../components/app_game_sync/include)
+if(MSVC)
+    target_compile_options(test_tactile PRIVATE /W4 /WX /utf-8)
+else()
+    target_compile_options(test_tactile PRIVATE -Wall -Wextra -Werror -pedantic)
+    target_link_libraries(test_tactile PRIVATE m)
+endif()
+add_test(NAME test_tactile COMMAND test_tactile)
+
+add_executable(test_sync_lock test_sync_lock.c
+    ../../components/app_game/app_game.c ../../components/app_game/firewall.c
+    ../../components/app_game/wires.c ../../components/app_game_sync/app_game_sync.c)
+target_include_directories(test_sync_lock PRIVATE ../../components/app_game_sync/include)
+if(MSVC)
+    target_compile_options(test_sync_lock PRIVATE /W4 /WX /utf-8)
+else()
+    target_compile_options(test_sync_lock PRIVATE -Wall -Wextra -Werror -pedantic)
+endif()
+add_test(NAME test_sync_lock COMMAND test_sync_lock)
+
+foreach(target test_radio test_snap_game test_firewall test_runes test_tactile test_sync_lock)
+    target_sources(${target} PRIVATE ../../components/app_game/runes.c ../../components/app_game/tactile.c
+        ../../components/app_game/sync_lock.c)
+endforeach()
+
 # The host renderer uses the same generated glyphs as the device.
 if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/../../build-host/type.inc")
     add_executable(test_render test_render.c ../../tools/simulator/pair.c
+        ../../components/app_game/sync_lock.c
+        ../../components/app_game_runtime/sync_view.c
+        ../../components/app_game/tactile.c
+        ../../components/app_game_runtime/tactile_view.c
+        ../../components/app_game/runes.c
+        ../../components/app_game_runtime/rune_view.c
         ../../components/app_game/firewall.c
         ../../components/app_game_runtime/firewall_view.c
         ../../components/app_game_runtime/vent_view.c

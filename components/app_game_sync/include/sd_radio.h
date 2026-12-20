@@ -14,6 +14,7 @@ typedef struct {
     uint32_t last_rx, last_state, last_step, last_tx, last_publish, sent, received;
     uint8_t side;
     bool mutual, online, pending, handing, urgent;
+    bool trigger_after_axis; /* Keep a tap ordered behind the final horizontal drag. */
 } sd_radio_t;
 
 /* Run serially on the owner of the local link. All timestamps are monotonic ms. */

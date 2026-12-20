@@ -45,3 +45,4 @@ void wire(panel_t *p,int x,int y,int w,int sag,int width,ink_t c);
 void cable(panel_t *p,int x,int y,int w,int sag,int width,ink_t c,int gap,int spring);
 void book(panel_t *p,int x,int y);
 void timer(panel_t *p,int x,int y,uint32_t ms,int size,ink_t color);
+void timer_mmss(panel_t *p,int x,int y,uint32_t ms,int size,ink_t color);

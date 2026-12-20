@@ -18,6 +18,7 @@ void sd_radio_init(sd_radio_t *r, uint32_t boot, uint32_t seed, uint32_t now)
 {
     memset(r,0,sizeof *r);
     sd_init_seeded(&r->peer.game,seed);
+    r->peer.game.tactile_enabled=true;
     r->last_step=now;
     r->boot=boot;
     r->urgent=true;
@@ -64,7 +65,7 @@ void sd_radio_step(sd_radio_t *r, const snap_link_t *local, uint32_t now)
     r->online=r->mutual && now-r->last_rx<SD_STALE_MS &&
         (s->agent==r->side || now-r->last_state<SD_STALE_MS || r->handing);
     if (r->pending && (!r->online || (!holding(r) && now-r->pending_since>=SD_STALE_MS)))
-        r->pending=false;
+        r->pending=r->trigger_after_axis=false;
     if (s->agent!=r->side) return;
     bool active=r->online && local->calibration==SNAP_CAL_READY &&
                 r->links[1-r->side].calibration==SNAP_CAL_READY;
@@ -84,16 +85,26 @@ void sd_radio_step(sd_radio_t *r, const snap_link_t *local, uint32_t now)
 bool sd_radio_input(sd_radio_t *r, uint32_t round, uint8_t op, uint8_t value, uint32_t now)
 {
     const sd_state_t *s=&r->peer.game.state;
-    if (round!=s->round || !r->online || r->handing || op>SD_GATE) return false;
+    if (round!=s->round || !r->online || r->handing || op>SD_TRIGGER) return false;
+    if (op>=SD_BUTTON && op<=SD_LOCK && (s->mission!=SD_TACTILE || s->agent!=r->side)) return false;
+    bool sync=op==SD_AXIS || op==SD_TRIGGER;
+    if (sync && (!sd_in_sync(s) || s->note==SD_OVERLOAD || value>(op==SD_AXIS?SL_MAX:0))) return false;
+    /* A fast expert may tap before the last slider ACK. Sending the tap
+       instead of X could judge the old position after a dropped packet. */
+    if (r->pending && r->command.bytes[4]==SD_AXIS && op==SD_TRIGGER) {
+        r->trigger_after_axis=true;
+        return true;
+    }
     /* A release supersedes a press even if its acknowledgement got lost. */
-    if (r->pending && !(op==SD_GATE && r->command.bytes[4]==SD_GATE)) return false;
+    if (r->pending && !(op==r->command.bytes[4] && (op==SD_GATE || op==SD_AXIS))) return false;
     if (op==SD_GATE && (!sd_in_map(s) || r->side==s->agent || value>FW_B)) return false;
     sd_input_t input={round,++r->input_seq,r->side,op,value};
     if (r->side==s->agent) {
         if (!sd_apply(&r->peer.game,input)) return false;
         after_mutation(r);
     } else {
-        sd_pack_command(input,s->fw.epoch,&r->command);
+        sd_pack_command(input,sync?s->sl.epoch:s->fw.epoch,&r->command);
+        r->trigger_after_axis=false;
         r->pending_since=now;
         r->pending=true;
         r->urgent=true;
@@ -152,8 +163,15 @@ bool sd_radio_receive(sd_radio_t *r, uint64_t src, uint32_t boot, uint32_t seque
             const uint8_t *cmd=r->command.bytes;
             bool ack=r->peer.game.seen[r->side]>=r->input_seq;
             bool stale=cmd[4]==SD_GATE && (!sd_in_map(s) || s->fw.epoch!=(cmd[14] | cmd[15]<<8));
-            if (s->agent==r->side || stale || s->round!=read32(cmd+6) ||
-                (ack && (!holding(r) || s->fw.gate!=cmd[5]))) r->pending=false;
+            if (cmd[4]==SD_AXIS || cmd[4]==SD_TRIGGER)
+                stale=!sd_in_sync(s) || s->sl.epoch!=(cmd[14] | cmd[15]<<8);
+            if (s->agent==r->side || stale || s->round!=read32(cmd+6)) {
+                r->pending=r->trigger_after_axis=false;
+            } else if (ack && (!holding(r) || s->fw.gate!=cmd[5])) {
+                bool trigger=r->trigger_after_axis && cmd[4]==SD_AXIS && s->sl.x==cmd[5];
+                r->pending=r->trigger_after_axis=false;
+                if (trigger) sd_radio_input(r,s->round,SD_TRIGGER,0,now);
+            }
         }
     } else if (p[3]==INPUT && s->agent==r->side) {
         sd_command_t command;
@@ -168,8 +186,8 @@ size_t sd_radio_transmit(sd_radio_t *r, uint8_t p[SD_AIR_BYTES], uint32_t now)
 {
     const snap_link_t *local=&r->links[r->side];
     const sd_state_t *s=&r->peer.game.state;
-    unsigned publish_ms=s->fw.gate?FW_REFRESH_MS:SD_STATE_MS;
-    unsigned beacon_ms=holding(r)?FW_REFRESH_MS:SD_BEACON_MS;
+    unsigned publish_ms=sd_in_sync(s)?SL_REFRESH_MS:s->fw.gate?FW_REFRESH_MS:SD_STATE_MS;
+    unsigned beacon_ms=sd_in_sync(s)?SL_REFRESH_MS:holding(r)?FW_REFRESH_MS:SD_BEACON_MS;
     bool due=s->agent==r->side && now-r->last_publish>=publish_ms;
     if (!local->partner_id || (!r->urgent && !due && now-r->last_tx<beacon_ms)) return 0;
     p[0]='K'; p[1]='G'; p[2]=1; p[3]=POSE;

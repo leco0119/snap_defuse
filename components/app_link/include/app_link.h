@@ -32,6 +32,9 @@ typedef struct {
 esp_err_t app_link_start_game(const app_link_game_t *game);
 /* Only from tick. Routes a single app frame to the current magnetic partner. */
 esp_err_t app_link_send_game(const uint8_t *data, size_t length);
+/* Link task only. Reserve even silent gaps, then release with (false,false).
+ * Repeated levels do not write the motor again. */
+esp_err_t app_link_pattern_motor(bool reserve, bool on);
 
 /** Start the link task. Call once after nvs_flash_init(). No stop API. */
 esp_err_t app_link_start(void);

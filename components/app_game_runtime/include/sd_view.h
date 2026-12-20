@@ -7,6 +7,8 @@ enum { SD_WIDTH=480, SD_HEIGHT=480, SD_CAL_MS=1000 };
 typedef struct {
     int x, y, start_x, start_y;
     unsigned tab, bookmark[2];
+    uint32_t rune_marks; /* Local scratchpad. One bit per distinct glyph. */
+    uint16_t sync_epoch; /* Invalidate a held slider on bounce or panel change. */
     uint8_t down_phase, down_focus;
     uint8_t rows; /* Candidate rows only shrink during a drag. */
     uint8_t held, pin, start_pos, start_strikes; /* pin is local, one-based; 0 means unset. */

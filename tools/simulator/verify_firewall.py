@@ -70,7 +70,8 @@ def run(game):
     def start():
         action(43)
         check(phase="lobby", seed=40, mission=0, agent=0)
-        tap(78, 167)
+        tap(402, 167)
+        tap(402, 167)
         check(mission=2)
         save("00-lobby")
         ready()

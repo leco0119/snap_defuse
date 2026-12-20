@@ -2,7 +2,7 @@
 
 这是一个 ESP-Mosaico 应用仓库。模拟器、主机测试和固件构建都从上级工作区取得依赖。请保持 `esp-mosaico-vibe/projects/snap_defuse` 的目录关系。
 
-> 先查 `CMakeLists.txt` 中的应用版本。公开源码 1.4.2 支持接线、激光防火墙和两次磁吸放电。符文、触觉和同步锁的操作与测试记录分别对应 1.5、1.6 和 1.7 系列开发版。本机试玩链接需要先启动对应版本的模拟器。
+> 当前源码为 **1.7.1**，包含符文密语、触觉脉冲和双轴同步锁。应用版本见 [CMakeLists.txt](../CMakeLists.txt) 和 [sdkconfig.defaults](../sdkconfig.defaults)。打开本机试玩链接前，请先启动双屏模拟器。
 
 ## 1　准备工作区
 
@@ -69,7 +69,7 @@ ctest --test-dir build-host -C Release --output-on-failure
 .\tools\simulator\Run-M3.ps1 -Mode firewall
 ```
 
-以下回放按版本选用。1.5 系列加入 `runes`，1.6 系列加入 `tactile`，1.7 系列加入 `sync`。
+以下三组回放分别验证符文密语、触觉脉冲和双轴同步锁。
 
 ```powershell
 .\tools\simulator\Run-M3.ps1 -Mode runes

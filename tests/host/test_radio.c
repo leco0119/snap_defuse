@@ -63,6 +63,78 @@ static void check(unsigned phase,unsigned agent)
     CHECK(!memcmp(state(0)->puzzle.wires,state(1)->puzzle.wires,8));
 }
 
+static void tandem(void)
+{
+    /* Enter L5 from a completed L3 round, keeping device 1 as field. */
+    run(136000);
+    dock(109,SNAP_EDGE_RIGHT);
+    run(500);
+    input(0,SD_HOME,0);
+    run(400);
+    check(SD_LOBBY,1);
+    input(1,SD_MISSION,0);
+    run(300);
+    CHECK(state(0)->mission==SD_TANDEM);
+    input(1,SD_READY,1);
+    input(0,SD_READY,1);
+    run(500);
+    check(SD_ARMED,1);
+    pull();
+    run(1000);
+    input(1,SD_OPEN,2);
+    run(300);
+    check(SD_PLAY,1);
+    sl_state_t *f=&state(1)->sl,*e=&state(0)->sl;
+    CHECK(sd_in_sync(state(0)) && f->epoch==e->epoch);
+    sl_deal_t q=sl_deal(state(1)->seed);
+    bool vertical=q.start_x==50;
+    bool reverse=(vertical?q.start_y:q.start_x)>50;
+    input(1,SD_TRIGGER,0);
+    drop[0]=drop[1]=30;
+    run(1100);
+    CHECK(!f->first && !r[1].online);
+    drop[0]=drop[1]=0;
+    run(1000);
+    check(SD_PLAY,1);
+    CHECK(!e->first && e->epoch==f->epoch);
+
+    /* Lose five inputs and echo packets. Only the latest absolute setpoint counts. */
+    for (unsigned i=0;i<SL_HAZARDS;i++) {
+        sl_box_t b=q.hazard[i];
+        unsigned open=vertical?(b.left?15:85):(b.top?15:85);
+        unsigned lane=i==0?37:i==1?63:92;
+        drop[0]=drop[1]=5;
+        input(!vertical,SD_AXIS,(uint8_t)open);
+        run(650);
+        CHECK(e->x==f->x && e->y==f->y && (vertical?f->x:f->y)==(int)open);
+        input(vertical,SD_AXIS,(uint8_t)(reverse?100-lane:lane));
+        run(350);
+        CHECK(!state(1)->strikes && e->x==f->x && e->y==f->y);
+    }
+    input(1,SD_AXIS,(uint8_t)((q.goal.top+q.goal.bottom)/2));
+    run(200);
+    drop[0]=2;
+    input(0,SD_AXIS,q.goal.left);
+    input(0,SD_AXIS,(uint8_t)((q.goal.left+q.goal.right)/2));
+    /* Trigger immediately after letting go, before the last X is acknowledged. */
+    input(0,SD_TRIGGER,0);
+    run(400);
+    CHECK(e->x==f->x && e->y==f->y && sl_contains(q.goal,f->x,f->y));
+    CHECK(e->x==(q.goal.left+q.goal.right)/2);
+    CHECK(e->first==SL_EXPERT && f->first==SL_EXPERT);
+    run(800);
+    input(1,SD_TRIGGER,0);
+    run(250);
+    CHECK(state(0)->note==SD_LATE && !state(0)->strikes && e->delta_ms==f->delta_ms);
+    drop[0]=3;
+    input(1,SD_TRIGGER,0);
+    input(0,SD_TRIGGER,0);
+    run(450);
+    check(SD_PLAY,1);
+    CHECK(state(0)->solved==2 && state(1)->solved==2 && !state(1)->strikes);
+    CHECK(!f->first && !e->first && f->delta_ms==e->delta_ms && f->delta_ms<=SL_WINDOW_MS);
+}
+
 int main(void)
 {
     now=50000;
@@ -162,7 +234,9 @@ int main(void)
     run(1050);
     check(SD_LOBBY,0);
     CHECK(state(1)->seed==932);
-    input(0,SD_MISSION,1);
+    input(0,SD_MISSION,0);
+    run(220);
+    input(0,SD_MISSION,0);
     run(220);
     input(0,SD_READY,1);
     input(1,SD_READY,1);
@@ -201,6 +275,108 @@ int main(void)
     run(2300);
     check(SD_PLAY,0);
     CHECK(!state(0)->fw.gate && !state(1)->fw.gate);
+
+    /* End the map round, then run a real lobby transition to the last mission. */
+    run(151000);
+    check(SD_RESULT,0);
+    dock(105,SNAP_EDGE_RIGHT);
+    run(400);
+    input(1,SD_HOME,0);
+    run(500);
+    check(SD_LOBBY,0);
+    input(0,SD_MISSION,0);
+    run(300);
+    CHECK(state(1)->mission==SD_RUNES);
+    input(0,SD_READY,1);
+    input(1,SD_READY,1);
+    run(400);
+    pull();
+    run(1100);
+    input(0,SD_OPEN,2);
+    run(300);
+    rune_deal_t runes=rune_deal(state(0)->seed);
+    drop[0]=2;
+    input(0,SD_RUNE,runes.order[0]);
+    run(500);
+    check(SD_PLAY,0);
+    CHECK(state(0)->rune_step==1 && state(1)->rune_step==1);
+    input(0,SD_RUNE,runes.order[2]);
+    run(300);
+    CHECK(state(1)->rune_wrong==runes.order[2]+1 && state(1)->strikes==1);
+    drop[0]=drop[1]=50;
+    run(1400);
+    CHECK(!r[0].online && !r[1].online);
+    CHECK(!sd_radio_input(r,state(0)->round,SD_RUNE,runes.order[1],now));
+    drop[0]=drop[1]=0;
+    run(1700);
+    check(SD_PLAY,0);
+    CHECK(state(1)->rune_step==1 && !state(1)->rune_wrong);
+    for (unsigned k=1;k<RUNE_KEYS;k++) input(0,SD_RUNE,runes.order[k]);
+    run(1200);
+    check(SD_PLAY,0);
+    CHECK(state(1)->solved==2 && state(1)->rune_step==4 && !state(1)->cut[1]);
+    input(0,SD_OPEN,1);
+    input(0,SD_SWIPE,sd_choice(&state(0)->puzzle,2).number);
+    run(1100);
+    check(SD_VENT,0);
+    CHECK(state(1)->solved==3 && state(1)->rune_step==4 && state(1)->strikes==1);
+    /* Reselect the new mission over real radio packets, then transfer authority. */
+    run(125000);
+    dock(108,SNAP_EDGE_RIGHT);
+    run(500);
+    input(1,SD_HOME,0);
+    run(500);
+    check(SD_LOBBY,0);
+    input(0,SD_MISSION,0);
+    run(400);
+    CHECK(state(1)->mission==SD_TACTILE);
+    input(0,SD_SWAP,0);
+    drop[0]=3;
+    run(800);
+    check(SD_LOBBY,1);
+    CHECK(!strcmp(state(0)->puzzle.serial,state(1)->puzzle.serial));
+    input(0,SD_READY,1);
+    run(300);
+    input(1,SD_READY,1);
+    run(300);
+    pull();
+    run(950);
+    check(SD_PLAY,1);
+    input(1,SD_OPEN,2);
+    run(300);
+    CHECK(!sd_radio_input(r,state(0)->round,SD_LISTEN,0,now));
+    input(1,SD_LISTEN,0);
+    run(300);
+    CHECK(state(1)->tp.play_ms && !state(0)->tp.play_ms && !state(0)->tp.playback);
+    drop[0]=drop[1]=50;
+    run(1100);
+    CHECK(!r[1].online && !state(1)->tp.play_ms);
+    drop[0]=drop[1]=0;
+    run(1100);
+    check(SD_PLAY,1);
+    input(1,SD_LISTEN,0);
+    run(1850);
+    sd_state_t *field=state(1);
+    tp_deal_t tactile=tp_deal(field->seed);
+    uint8_t band=(uint8_t)tp_band(tactile.pattern,&field->puzzle);
+    input(1,SD_TUNE,band);
+    drop[1]=2;
+    input(1,SD_LOCK,0);
+    run(1200);
+    CHECK(state(0)->solved==2 && state(0)->tp.band==band && !state(0)->strikes);
+    input(1,SD_OPEN,1);
+    input(1,SD_BUTTON,TP_DOWN);
+    if (!tp_tap(tactile,field->puzzle.batteries)) {
+        run(600);
+        field->tp.roll=tactile.strip==TP_BLUE?-35:tactile.strip==TP_YELLOW?35:0;
+        field->tp.pitch=tactile.strip==TP_GREEN?50:0;
+        for (int i=0;i<1050 && !tp_digit_visible(field->remaining,tp_digit(tactile.strip));++i) run(10);
+    }
+    input(1,SD_BUTTON,TP_RELEASE);
+    run(1050);
+    check(SD_VENT,1);
+    CHECK(state(0)->solved==3 && !state(0)->strikes && !state(0)->tp.pressed);
+    tandem();
     printf("radio passed, %u dropped frames, all delivered frames duplicated\n",lost);
     return 0;
 }
